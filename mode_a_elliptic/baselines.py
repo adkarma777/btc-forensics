@@ -184,6 +184,10 @@ def train_eval_random_forest(
         random_state=seed,
     )
     rf.fit(x_train, y_train)
+    # M2: predict single-threaded. Parallel predict_proba adds the tree outputs in thread order, so the
+    # probabilities (and the threshold) varied by 1 ulp between identical runs. Fitting stays parallel
+    # (deterministic: each tree has its own random_state).
+    rf.set_params(n_jobs=1)
 
     val_probs = rf.predict_proba(x_val)[:, 1]
     best_thresh, _ = find_optimal_threshold(y_val, val_probs)
