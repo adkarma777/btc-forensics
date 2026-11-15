@@ -33,8 +33,33 @@ class TestExperimentGrid(unittest.TestCase):
             summ = json.load(open(os.path.join(out, "summary.json"), encoding="utf-8"))["summary"]
             self.assertEqual(set(summ), {"LR-165", "RF-165", "MLP-93", "MLP-165", "SparseGCN-93", "SparseGCN-165",
                                          "HybridGCN-165", "DirectedHybridGCN-165"})
+            self.assertEqual(prov["status"], "completed")
             with self.assertRaises(SystemExit):  # never overwrites a run directory
                 experiment_grid.main(["--data-dir", FIX, "--seeds", "1", "--epochs", "1", "--out-root", tmp, "--run-id", "t"])
+
+    def test_provenance_survives_a_crash(self):
+        """RB-24: provenance is written before the first model and records the failure."""
+        from mode_a_elliptic import baselines as B
+        real = B.train_eval_random_forest
+
+        def boom(*a, **k):
+            raise RuntimeError("simulated crash")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            B.train_eval_random_forest = boom
+            try:
+                with self.assertRaises(RuntimeError):
+                    experiment_grid.main(["--data-dir", FIX, "--seeds", "1", "--epochs", "1", "--out-root", tmp,
+                                          "--run-id", "c", "--models", "LR-165", "RF-165"])
+            finally:
+                B.train_eval_random_forest = real
+            prov = json.load(open(os.path.join(tmp, "c", "provenance.json"), encoding="utf-8"))
+            self.assertEqual(prov["status"], "failed")
+            self.assertIn("simulated crash", prov["error"])
+            for k in ("git_commit", "dataset_sha256", "versions", "config"):
+                self.assertIn(k, prov)
+            runs = json.load(open(os.path.join(tmp, "c", "runs.json"), encoding="utf-8"))
+            self.assertEqual([r["model"] for r in runs], ["LR-165"])
 
 
 if __name__ == "__main__":

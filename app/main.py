@@ -47,6 +47,16 @@ MODES: Dict[str, Dict[str, object]] = {
             "experiment-grid": Command("mode_a_elliptic.experiment_grid",
                                        "Milestone M1: feature-matched multi-seed benchmark with provenance -> "
                                        "outputs/mode_a/runs/<run_id>/ (TRAINS MODELS; long-running)."),
+            "m2-tune": Command("mode_a_elliptic.m2.tune",
+                               "Milestone M2: validation-only tuning, equal budget, test labels masked -> "
+                               "outputs/mode_a/runs/m2_tune_<id>/ (TRAINS MODELS; long-running)."),
+            "m2-final": Command("mode_a_elliptic.m2.final",
+                                "Milestone M2: final evaluation of the committed lock file; saves checkpoints "
+                                "(TRAINS MODELS; long-running)."),
+            "m2-reproduce": Command("mode_a_elliptic.m2.reproduce",
+                                    "Milestone M2: reload / retrain / M1 reproducibility checks (reload|retrain|m1)."),
+            "m2-stats": Command("mode_a_elliptic.m2.stats",
+                                "Milestone M2: statistics and per-timestep analysis of an M2 final run (evaluation only)."),
             "integrate": Command("mode_a_elliptic.elliptic_integration",
                                  "Elliptic benchmark with transaction-level predictions and explanations (TRAINS MODELS)."),
             "ablate": Command("mode_a_elliptic.ablations",

@@ -117,27 +117,28 @@ def calculate_forensic_metrics(
     macro_f1 = float(f1_score(y_true, y_preds, average="macro", zero_division=0))
 
     # ROC-AUC & PR-AUC (Average Precision)
+    # RB-21 (Milestone M2): metrics that are mathematically undefined on this subset are returned as
+    # None with a flag, never as placeholder numbers (formerly ROC-AUC 0.5 / PR-AUC 0.0 / F1 0).
     has_both_classes = len(np.unique(y_true)) > 1
+    has_positives = bool(np.sum(y_true == 1) > 0)
+    roc_auc: Optional[float] = None
+    pr_auc: Optional[float] = None
     if has_both_classes:
-        try:
-            roc_auc = float(roc_auc_score(y_true, y_probs))
-        except Exception:
-            roc_auc = 0.5
-        try:
-            pr_auc = float(average_precision_score(y_true, y_probs))
-        except Exception:
-            pr_auc = 0.0
-    else:
-        roc_auc = 0.5
-        pr_auc = 0.0
+        roc_auc = float(roc_auc_score(y_true, y_probs))
+        pr_auc = float(average_precision_score(y_true, y_probs))
 
     # Confusion matrix
     cm = confusion_matrix(y_true, y_preds, labels=[0, 1])
     tn, fp, fn, tp = cm.ravel() if cm.shape == (2, 2) else (0, 0, 0, 0)
-    fpr = float(fp / (fp + tn)) if (fp + tn) > 0 else 0.0
-    fnr = float(fn / (fn + tp)) if (fn + tp) > 0 else 0.0
-    specificity = float(tn / (tn + fp)) if (tn + fp) > 0 else 0.0
-    balanced_acc = float(0.5 * (rec + specificity))
+    if not has_positives:  # recall needs an illicit transaction; F1 = 2TP/(2TP+FP+FN) needs a non-zero denominator
+        rec = None
+    f1_defined = bool((2 * tp + fp + fn) > 0)
+    if not f1_defined:
+        f1 = None
+    fpr = float(fp / (fp + tn)) if (fp + tn) > 0 else None
+    fnr = float(fn / (fn + tp)) if (fn + tp) > 0 else None
+    specificity = float(tn / (tn + fp)) if (tn + fp) > 0 else None
+    balanced_acc = float(0.5 * (rec + specificity)) if (rec is not None and specificity is not None) else None
 
     # Precision@K
     prec_at_k = compute_precision_at_k(y_true, y_probs, top_k_list)
@@ -154,6 +155,9 @@ def calculate_forensic_metrics(
         "specificity": specificity,
         "balanced_accuracy": balanced_acc,
         "threshold": float(threshold),
+        "auc_defined": has_both_classes,
+        "f1_defined": f1_defined,
+        "recall_defined": has_positives,
         "confusion_matrix": {
             "tn": int(tn),
             "fp": int(fp),
@@ -189,12 +193,15 @@ def evaluate_temporal_breakdown(
         ts_probs = y_probs[mask]
         if len(ts_true) > 0:
             ts_metrics = calculate_forensic_metrics(ts_true, ts_probs, threshold=threshold)
-            breakdown[int(ts)] = {
-                "f1": ts_metrics.get("f1", 0.0),
-                "macro_f1": ts_metrics.get("macro_f1", 0.0),
-                "precision": ts_metrics.get("precision", 0.0),
-                "recall": ts_metrics.get("recall", 0.0),
-                "pr_auc": ts_metrics.get("pr_auc", 0.0),
+            breakdown[int(ts)] = {  # RB-21: undefined values are None (see auc_defined / f1_defined)
+                "f1": ts_metrics["f1"],
+                "macro_f1": ts_metrics["macro_f1"],
+                "precision": ts_metrics["precision"],
+                "recall": ts_metrics["recall"],
+                "pr_auc": ts_metrics["pr_auc"],
+                "roc_auc": ts_metrics["roc_auc"],
+                "auc_defined": ts_metrics["auc_defined"],
+                "f1_defined": ts_metrics["f1_defined"],
                 "illicit_count": ts_metrics["support"]["illicit_count"],
                 "total_labeled": ts_metrics["support"]["total_labeled"],
             }

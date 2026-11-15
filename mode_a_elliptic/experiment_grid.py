@@ -209,7 +209,25 @@ def main(argv: Optional[List[str]] = None) -> str:
             "protocol_notes": ["RB-18 fixed (causal threshold/inference)", "models share baselines.py runners unchanged"]}
     if os.path.exists(args.config):
         shutil.copyfile(args.config, os.path.join(out, "config.yaml"))
+    # RB-24 (Milestone M2): provenance is written before any model runs and updated at the end, so a
+    # crashed run still records the commit, dataset hashes, versions and config of its partial results.
+    prov["status"] = "running"
+    _write_json(os.path.join(out, "provenance.json"), prov)
+    try:
+        return _run_grid(args, ds, sp, sp93, table, names, seeds, out, prov, t_start)
+    except BaseException as exc:
+        prov.update(status="failed", error=f"{type(exc).__name__}: {exc}",
+                    failed_at=_dt.datetime.now().isoformat(timespec="seconds"))
+        _write_json(os.path.join(out, "provenance.json"), prov)
+        raise
 
+
+def _write_json(path: str, obj: Any) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(obj, f, indent=2)
+
+
+def _run_grid(args, ds, sp, sp93, table, names, seeds, out, prov, t_start) -> str:
     test_ts = ds.timesteps[sp.test_mask]
     test_ids = ds.node_ids[sp.test_mask]
     runs: List[Dict[str, Any]] = []
@@ -242,6 +260,7 @@ def main(argv: Optional[List[str]] = None) -> str:
                              "ref_better_seeds": int(sum(d["delta_pr_auc"] > 0 for d in per_seed)),
                              "ci_ref_better": int(sum(d["ci95_low"] > 0 for d in per_seed)),
                              "ci_ref_worse": int(sum(d["ci95_high"] < 0 for d in per_seed))}
+    prov["status"] = "completed"
     prov["finished"] = _dt.datetime.now().isoformat(timespec="seconds")
     prov["wall_seconds"] = round(time.time() - t_start, 1)
     for fname, obj in (("summary.json", {"summary": summary, "paired_vs_reference": paired}), ("per_timestep.json", per_ts), ("provenance.json", prov)):

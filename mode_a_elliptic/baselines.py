@@ -61,12 +61,70 @@ logger = logging.getLogger(__name__)
 # NOTE (migration Phase 2): set_seed moved verbatim to shared/seeding.py (imported above).
 
 
+# ── Shared helpers (Milestone M2: RB-19, RB-22, RB-23, RB-25) ────────────────
+#
+# Every runner accepts its hyperparameters explicitly (defaults = the M1 values, so default calls
+# behave exactly as in M1) and two optional M2 arguments:
+#   record:        a dict the runner fills with training information (selected epoch, epochs run,
+#                  early stopping), the trained model or estimator and its constructor arguments,
+#                  the decision threshold, validation probabilities and per-period probabilities
+#                  for every node. Used for checkpoints, tuning and the leakage tests.
+#   evaluate_test: False skips every test-period label access and test metric (tuning). Test-period
+#                  probabilities in record["all_probs"] still use only features and the graph.
+
+def _val_summary(y_val: np.ndarray, val_probs: np.ndarray, threshold: float) -> Dict[str, Any]:
+    """Validation metrics computed without calculate_forensic_metrics (the M1 grid spies on that call)."""
+    from sklearn.metrics import average_precision_score, f1_score
+    both = len(np.unique(y_val)) > 1
+    return {"val_pr_auc": float(average_precision_score(y_val, val_probs)) if both else None,
+            "val_f1": float(f1_score(y_val, (val_probs >= threshold).astype(int), pos_label=1, zero_division=0)),
+            "val_n": int(len(y_val)), "val_illicit": int(np.sum(y_val == 1))}
+
+
+def _n_params(model: torch.nn.Module) -> int:
+    return int(sum(p.numel() for p in model.parameters()))
+
+
+def _fill_record(record: Optional[Dict[str, Any]], **kw: Any) -> None:
+    if record is not None:
+        record.update(kw)
+
+
+def _period_probs(splits: TemporalSplits, train_p: np.ndarray, val_p: np.ndarray, test_p: np.ndarray) -> np.ndarray:
+    """Each node's probability from the graph of its own period (causal inference, RB-18)."""
+    return np.where(splits.train_node_mask, train_p, np.where(splits.val_node_mask, val_p, test_p))
+
+
+def _test_metrics(labels: np.ndarray, splits: TemporalSplits, test_probs: Optional[np.ndarray], threshold: float,
+                  evaluate_test: bool) -> Dict[str, Any]:
+    if not evaluate_test:
+        return {"test_evaluated": False, "threshold": float(threshold)}
+    return calculate_forensic_metrics(labels[splits.test_mask], test_probs, threshold=threshold)
+
+
+def _sklearn_period_probs(est: Any, splits: TemporalSplits) -> np.ndarray:
+    """Per-node probabilities scored one period at a time (train, val, test batches), so a node's value
+    never depends on rows of a later period, not even through BLAS rounding of a shared batch."""
+    out = np.empty(splits.x_scaled.shape[0], dtype=np.float64)
+    for m in (splits.train_node_mask, splits.val_node_mask, splits.test_node_mask):
+        if m.any():
+            out[m] = est.predict_proba(splits.x_scaled[m])[:, 1]
+    rest = ~(splits.train_node_mask | splits.val_node_mask | splits.test_node_mask)
+    if rest.any():
+        out[rest] = est.predict_proba(splits.x_scaled[rest])[:, 1]
+    return out
+
+
 # ── Baseline 1: Logistic Regression ──────────────────────────────────────────
 
 def train_eval_logistic_regression(
     splits: TemporalSplits,
     labels: np.ndarray,
     seed: int = 42,
+    C: float = 1.0,
+    max_iter: int = 1000,
+    record: Optional[Dict[str, Any]] = None,
+    evaluate_test: bool = True,
 ) -> Dict[str, Any]:
     """Evaluates Logistic Regression baseline."""
     set_seed(seed)
@@ -76,19 +134,22 @@ def train_eval_logistic_regression(
     x_val = splits.x_scaled[splits.val_mask]
     y_val = labels[splits.val_mask]
 
-    x_test = splits.x_scaled[splits.test_mask]
-    y_test = labels[splits.test_mask]
-
-    clf = LogisticRegression(class_weight="balanced", max_iter=1000, random_state=seed)
+    clf = LogisticRegression(class_weight="balanced", max_iter=max_iter, random_state=seed, C=C)
     clf.fit(x_train, y_train)
 
     val_probs = clf.predict_proba(x_val)[:, 1]
     best_thresh, _ = find_optimal_threshold(y_val, val_probs)
 
-    test_probs = clf.predict_proba(x_test)[:, 1]
-    metrics = calculate_forensic_metrics(y_test, test_probs, threshold=best_thresh)
+    test_probs = clf.predict_proba(splits.x_scaled[splits.test_mask])[:, 1] if evaluate_test else None
+    metrics = _test_metrics(labels, splits, test_probs, best_thresh, evaluate_test)
     metrics["model"] = "Logistic Regression"
     metrics["seed"] = seed
+    _fill_record(record, estimator=clf, kind="sklearn", threshold=float(best_thresh), val_probs=val_probs, test_probs=test_probs,
+                 all_probs=_sklearn_period_probs(clf, splits) if record is not None else None,
+                 hyperparameters={"C": C, "max_iter": max_iter, "class_weight": "balanced"},
+                 n_params=int(clf.coef_.size + clf.intercept_.size), n_iter=int(np.max(clf.n_iter_)),
+                 best_epoch=None, epochs_run=None, stopped_early=None, max_epochs=None,
+                 **_val_summary(y_val, val_probs, best_thresh))
     return metrics
 
 
@@ -99,6 +160,11 @@ def train_eval_random_forest(
     labels: np.ndarray,
     seed: int = 42,
     n_estimators: int = 150,
+    max_depth: Optional[int] = 15,
+    min_samples_leaf: int = 1,
+    max_features: Any = "sqrt",
+    record: Optional[Dict[str, Any]] = None,
+    evaluate_test: bool = True,
 ) -> Dict[str, Any]:
     """Evaluates Random Forest baseline with balanced class weights."""
     set_seed(seed)
@@ -108,13 +174,12 @@ def train_eval_random_forest(
     x_val = splits.x_scaled[splits.val_mask]
     y_val = labels[splits.val_mask]
 
-    x_test = splits.x_scaled[splits.test_mask]
-    y_test = labels[splits.test_mask]
-
     rf = RandomForestClassifier(
         n_estimators=n_estimators,
         class_weight="balanced",
-        max_depth=15,
+        max_depth=max_depth,
+        min_samples_leaf=min_samples_leaf,
+        max_features=max_features,
         n_jobs=-1,
         random_state=seed,
     )
@@ -123,10 +188,18 @@ def train_eval_random_forest(
     val_probs = rf.predict_proba(x_val)[:, 1]
     best_thresh, _ = find_optimal_threshold(y_val, val_probs)
 
-    test_probs = rf.predict_proba(x_test)[:, 1]
-    metrics = calculate_forensic_metrics(y_test, test_probs, threshold=best_thresh)
+    test_probs = rf.predict_proba(splits.x_scaled[splits.test_mask])[:, 1] if evaluate_test else None
+    metrics = _test_metrics(labels, splits, test_probs, best_thresh, evaluate_test)
     metrics["model"] = "Random Forest"
     metrics["seed"] = seed
+    _fill_record(record, estimator=rf, kind="sklearn", threshold=float(best_thresh), val_probs=val_probs, test_probs=test_probs,
+                 all_probs=_sklearn_period_probs(rf, splits) if record is not None else None,
+                 hyperparameters={"n_estimators": n_estimators, "max_depth": max_depth,
+                                  "min_samples_leaf": min_samples_leaf, "max_features": max_features,
+                                  "class_weight": "balanced"},
+                 n_params=int(sum(t.tree_.node_count for t in rf.estimators_)),  # total tree nodes
+                 best_epoch=None, epochs_run=None, stopped_early=None, max_epochs=None,
+                 **_val_summary(y_val, val_probs, best_thresh))
     return metrics
 
 
@@ -139,6 +212,13 @@ def train_eval_tabular_mlp(
     epochs: int = 100,
     lr: float = 0.005,
     patience: int = 15,
+    hidden_dim: int = 64,
+    dropout: float = 0.2,
+    weight_decay: float = 1e-4,
+    focal_alpha: float = 0.75,
+    focal_gamma: float = 2.0,
+    record: Optional[Dict[str, Any]] = None,
+    evaluate_test: bool = True,
 ) -> Dict[str, Any]:
     """Evaluates Tabular MLP without graph propagation (LayerNorm anti-leakage)."""
     set_seed(seed)
@@ -149,15 +229,19 @@ def train_eval_tabular_mlp(
     val_idx = torch.tensor(np.where(splits.val_mask)[0], dtype=torch.long)
     test_idx = torch.tensor(np.where(splits.test_mask)[0], dtype=torch.long)
 
-    model = TabularMLP(in_dim=x_tensor.shape[1], hidden_dim=64, out_dim=2, dropout=0.2)
-    criterion = FocalLoss(alpha=0.75, gamma=2.0)
-    optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=1e-4)
+    ctor = {"in_dim": int(x_tensor.shape[1]), "hidden_dim": hidden_dim, "out_dim": 2, "dropout": dropout}
+    model = TabularMLP(**ctor)
+    criterion = FocalLoss(alpha=focal_alpha, gamma=focal_gamma)
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
 
     best_val_f1 = -1.0
     best_weights = None
+    best_epoch = 0
+    epochs_run = 0
     patience_counter = 0
 
     for epoch in range(epochs):
+        epochs_run = epoch + 1
         model.train()
         optimizer.zero_grad()
         logits = model(x_tensor)
@@ -176,6 +260,7 @@ def train_eval_tabular_mlp(
         if val_f1 > best_val_f1:
             best_val_f1 = val_f1
             best_weights = copy.deepcopy(model.state_dict())
+            best_epoch = epoch + 1
             patience_counter = 0
         else:
             patience_counter += 1
@@ -191,11 +276,114 @@ def train_eval_tabular_mlp(
         val_probs = F.softmax(all_logits[val_idx], dim=-1)[:, 1].numpy()
         opt_thresh, _ = find_optimal_threshold(labels[splits.val_mask], val_probs)
         test_probs = F.softmax(all_logits[test_idx], dim=-1)[:, 1].numpy()
+        all_probs = F.softmax(all_logits, dim=-1)[:, 1].numpy()
 
-    metrics = calculate_forensic_metrics(labels[splits.test_mask], test_probs, threshold=opt_thresh)
+    metrics = _test_metrics(labels, splits, test_probs, opt_thresh, evaluate_test)
     metrics["model"] = "Tabular MLP"
     metrics["seed"] = seed
+    _fill_record(record, model=model, kind="torch", model_class="TabularMLP", ctor_kwargs=ctor, graph=None,
+                 feature_dim=int(x_tensor.shape[1]), threshold=float(opt_thresh), val_probs=val_probs, all_probs=all_probs,
+                 test_probs=test_probs if evaluate_test else None,
+                 hyperparameters={"lr": lr, "hidden_dim": hidden_dim, "dropout": dropout, "weight_decay": weight_decay,
+                                  "focal_alpha": focal_alpha, "focal_gamma": focal_gamma, "patience": patience},
+                 n_params=_n_params(model), best_epoch=best_epoch, epochs_run=epochs_run,
+                 stopped_early=epochs_run < epochs, max_epochs=epochs, best_val_f1_training=float(best_val_f1),
+                 **_val_summary(labels[splits.val_mask], val_probs, opt_thresh))
     return metrics
+
+
+def _sym_adjs(dataset: EllipticDataset, evaluation_mode: str):
+    if evaluation_mode == "temporal":
+        train_edges = filter_temporal_edges(dataset.edge_index, dataset.timesteps, max_timestep=30)
+        train_adj = build_sparse_normalized_laplacian(train_edges, dataset.num_nodes)
+
+        val_edges = filter_temporal_edges(dataset.edge_index, dataset.timesteps, max_timestep=34)
+        val_adj = build_sparse_normalized_laplacian(val_edges, dataset.num_nodes)
+
+        test_edges = filter_temporal_edges(dataset.edge_index, dataset.timesteps, max_timestep=49)
+        test_adj = build_sparse_normalized_laplacian(test_edges, dataset.num_nodes)
+    else:
+        full_adj = build_sparse_normalized_laplacian(dataset.edge_index, dataset.num_nodes)
+        train_adj = val_adj = test_adj = full_adj
+    return train_adj, val_adj, test_adj
+
+
+def _dir_adjs(dataset: EllipticDataset, evaluation_mode: str):
+    if evaluation_mode == "temporal":
+        train_edges = filter_temporal_edges(dataset.edge_index, dataset.timesteps, max_timestep=30)
+        train_in, train_out = build_directed_sparse_laplacians(train_edges, dataset.num_nodes)
+
+        val_edges = filter_temporal_edges(dataset.edge_index, dataset.timesteps, max_timestep=34)
+        val_in, val_out = build_directed_sparse_laplacians(val_edges, dataset.num_nodes)
+
+        test_edges = filter_temporal_edges(dataset.edge_index, dataset.timesteps, max_timestep=49)
+        test_in, test_out = build_directed_sparse_laplacians(test_edges, dataset.num_nodes)
+    else:
+        full_in, full_out = build_directed_sparse_laplacians(dataset.edge_index, dataset.num_nodes)
+        train_in = val_in = test_in = full_in
+        train_out = val_out = test_out = full_out
+    return (train_in, train_out), (val_in, val_out), (test_in, test_out)
+
+
+def _train_graph_model(model, criterion, optimizer, x_tensor, y_tensor, train_idx, val_idx, y_val_np,
+                       train_g: tuple, val_g: tuple, epochs: int, patience: int) -> Tuple[float, int, int]:
+    """Full-batch training with early stopping on validation F1 (identical to the M1 loops).
+    train_g / val_g are the adjacency argument tuples. Returns (best_val_f1, best_epoch, epochs_run)."""
+    best_val_f1 = -1.0
+    best_weights = None
+    best_epoch = 0
+    epochs_run = 0
+    patience_counter = 0
+
+    for epoch in range(epochs):
+        epochs_run = epoch + 1
+        model.train()
+        optimizer.zero_grad()
+        logits = model(x_tensor, *train_g)
+        loss = criterion(logits[train_idx], y_tensor[train_idx])
+        loss.backward()
+        optimizer.step()
+
+        # Validation
+        model.eval()
+        with torch.no_grad():
+            val_logits = model(x_tensor, *val_g)[val_idx]
+            val_probs = F.softmax(val_logits, dim=-1)[:, 1].numpy()
+            thresh, val_f1 = find_optimal_threshold(y_val_np, val_probs)
+
+        if val_f1 > best_val_f1:
+            best_val_f1 = val_f1
+            best_weights = copy.deepcopy(model.state_dict())
+            best_epoch = epoch + 1
+            patience_counter = 0
+        else:
+            patience_counter += 1
+            if patience_counter >= patience:
+                break
+
+    if best_weights is not None:
+        model.load_state_dict(best_weights)
+    return best_val_f1, best_epoch, epochs_run
+
+
+def _finish_graph_model(model, x_tensor, labels, splits, train_g, val_g, test_g, val_idx, test_idx,
+                        evaluate_test: bool):
+    """Causal inference (RB-18 fix, M1): the threshold comes from validation predictions computed with
+    the graph up to the end of validation; each exported probability uses its node's own period graph."""
+    model.eval()
+    with torch.no_grad():
+        train_probs_all = F.softmax(model(x_tensor, *train_g), dim=-1)[:, 1].numpy()
+        val_probs_all = F.softmax(model(x_tensor, *val_g), dim=-1)[:, 1].numpy()
+        test_probs_all = F.softmax(model(x_tensor, *test_g), dim=-1)[:, 1].numpy()
+
+        val_probs = val_probs_all[val_idx.numpy()]
+        opt_thresh, _ = find_optimal_threshold(labels[splits.val_mask], val_probs)
+
+        test_probs = test_probs_all[test_idx.numpy()]
+        all_probs = _period_probs(splits, train_probs_all, val_probs_all, test_probs_all)
+
+    metrics = _test_metrics(labels, splits, test_probs, opt_thresh, evaluate_test)
+    return metrics, all_probs, float(opt_thresh), val_probs, (test_probs if evaluate_test else None)
 
 
 # ── Baseline 4: Pure GCN (Local Features Alone) ──────────────────────────────
@@ -211,6 +399,12 @@ def train_eval_sparse_gcn(
     lr: float = 0.005,
     hidden_dim: int = 64,
     patience: int = 15,
+    dropout: float = 0.2,
+    weight_decay: float = 1e-4,
+    focal_alpha: float = 0.75,
+    focal_gamma: float = 2.0,
+    record: Optional[Dict[str, Any]] = None,
+    evaluate_test: bool = True,
 ) -> Dict[str, Any]:
     """
     Trains and evaluates Sparse GCN.
@@ -226,69 +420,31 @@ def train_eval_sparse_gcn(
     val_idx = torch.tensor(np.where(splits.val_mask)[0], dtype=torch.long)
     test_idx = torch.tensor(np.where(splits.test_mask)[0], dtype=torch.long)
 
-    # Build sparse Laplacians
-    if evaluation_mode == "temporal":
-        train_edges = filter_temporal_edges(dataset.edge_index, dataset.timesteps, max_timestep=30)
-        train_adj = build_sparse_normalized_laplacian(train_edges, dataset.num_nodes)
+    train_adj, val_adj, test_adj = _sym_adjs(dataset, evaluation_mode)
 
-        val_edges = filter_temporal_edges(dataset.edge_index, dataset.timesteps, max_timestep=34)
-        val_adj = build_sparse_normalized_laplacian(val_edges, dataset.num_nodes)
+    ctor = {"in_dim": int(x_tensor.shape[1]), "hidden_dim": hidden_dim, "out_dim": 2, "dropout": dropout}
+    model = SparseGCN(**ctor)
+    criterion = FocalLoss(alpha=focal_alpha, gamma=focal_gamma)
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
 
-        test_edges = filter_temporal_edges(dataset.edge_index, dataset.timesteps, max_timestep=49)
-        test_adj = build_sparse_normalized_laplacian(test_edges, dataset.num_nodes)
-    else:
-        full_adj = build_sparse_normalized_laplacian(dataset.edge_index, dataset.num_nodes)
-        train_adj = val_adj = test_adj = full_adj
+    best_val_f1, best_epoch, epochs_run = _train_graph_model(
+        model, criterion, optimizer, x_tensor, y_tensor, train_idx, val_idx, dataset.labels[splits.val_mask],
+        (train_adj,), (val_adj,), epochs, patience)
 
-    model = SparseGCN(in_dim=x_tensor.shape[1], hidden_dim=hidden_dim, out_dim=2, dropout=0.2)
-    criterion = FocalLoss(alpha=0.75, gamma=2.0)
-    optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=1e-4)
-
-    best_val_f1 = -1.0
-    best_weights = None
-    patience_counter = 0
-
-    for epoch in range(epochs):
-        model.train()
-        optimizer.zero_grad()
-        logits = model(x_tensor, train_adj)
-        loss = criterion(logits[train_idx], y_tensor[train_idx])
-        loss.backward()
-        optimizer.step()
-
-        # Validation
-        model.eval()
-        with torch.no_grad():
-            val_logits = model(x_tensor, val_adj)[val_idx]
-            val_probs = F.softmax(val_logits, dim=-1)[:, 1].numpy()
-            y_val_np = dataset.labels[splits.val_mask]
-            thresh, val_f1 = find_optimal_threshold(y_val_np, val_probs)
-
-        if val_f1 > best_val_f1:
-            best_val_f1 = val_f1
-            best_weights = copy.deepcopy(model.state_dict())
-            patience_counter = 0
-        else:
-            patience_counter += 1
-            if patience_counter >= patience:
-                break
-
-    if best_weights is not None:
-        model.load_state_dict(best_weights)
-
-    model.eval()
-    with torch.no_grad():
-        val_logits = model(x_tensor, val_adj)[val_idx]
-        val_probs = F.softmax(val_logits, dim=-1)[:, 1].numpy()
-        opt_thresh, _ = find_optimal_threshold(dataset.labels[splits.val_mask], val_probs)
-
-        test_logits = model(x_tensor, test_adj)[test_idx]
-        test_probs = F.softmax(test_logits, dim=-1)[:, 1].numpy()
-
-    metrics = calculate_forensic_metrics(dataset.labels[splits.test_mask], test_probs, threshold=opt_thresh)
+    # Threshold from val_adj and test scoring with test_adj, as in M1 (this runner was already causal).
+    metrics, all_probs, opt_thresh, val_probs, test_probs = _finish_graph_model(
+        model, x_tensor, dataset.labels, splits, (train_adj,), (val_adj,), (test_adj,), val_idx, test_idx, evaluate_test)
     metrics["model"] = model_name
     metrics["seed"] = seed
     metrics["evaluation_mode"] = evaluation_mode
+    _fill_record(record, model=model, kind="torch", model_class="SparseGCN", ctor_kwargs=ctor, graph="symmetric",
+                 feature_dim=int(x_tensor.shape[1]), threshold=opt_thresh, val_probs=val_probs, all_probs=all_probs,
+                 test_probs=test_probs,
+                 hyperparameters={"lr": lr, "hidden_dim": hidden_dim, "dropout": dropout, "weight_decay": weight_decay,
+                                  "focal_alpha": focal_alpha, "focal_gamma": focal_gamma, "patience": patience},
+                 n_params=_n_params(model), best_epoch=best_epoch, epochs_run=epochs_run,
+                 stopped_early=epochs_run < epochs, max_epochs=epochs, best_val_f1_training=float(best_val_f1),
+                 **_val_summary(dataset.labels[splits.val_mask], val_probs, opt_thresh))
     return metrics
 
 
@@ -305,6 +461,12 @@ def train_eval_hybrid_gcn(
     lr: float = 0.005,
     hidden_dim: int = 64,
     patience: int = 15,
+    dropout: float = 0.2,
+    weight_decay: float = 1e-4,
+    focal_alpha: float = 0.75,
+    focal_gamma: float = 2.0,
+    record: Optional[Dict[str, Any]] = None,
+    evaluate_test: bool = True,
 ) -> Tuple[Dict[str, Any], Optional[np.ndarray], float]:
     """
     Trains and evaluates the Proposed Dual-Encoder Hybrid GCN.
@@ -319,84 +481,37 @@ def train_eval_hybrid_gcn(
     val_idx = torch.tensor(np.where(splits.val_mask)[0], dtype=torch.long)
     test_idx = torch.tensor(np.where(splits.test_mask)[0], dtype=torch.long)
 
-    if evaluation_mode == "temporal":
-        train_edges = filter_temporal_edges(dataset.edge_index, dataset.timesteps, max_timestep=30)
-        train_adj = build_sparse_normalized_laplacian(train_edges, dataset.num_nodes)
+    train_adj, val_adj, test_adj = _sym_adjs(dataset, evaluation_mode)
 
-        val_edges = filter_temporal_edges(dataset.edge_index, dataset.timesteps, max_timestep=34)
-        val_adj = build_sparse_normalized_laplacian(val_edges, dataset.num_nodes)
+    ctor = {"in_dim": int(x_tensor.shape[1]), "local_dim": local_dim, "hidden_dim": hidden_dim, "out_dim": 2,
+            "dropout": dropout}
+    model = HybridGCN(**ctor)
+    criterion = FocalLoss(alpha=focal_alpha, gamma=focal_gamma)
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
 
-        test_edges = filter_temporal_edges(dataset.edge_index, dataset.timesteps, max_timestep=49)
-        test_adj = build_sparse_normalized_laplacian(test_edges, dataset.num_nodes)
-    else:
-        full_adj = build_sparse_normalized_laplacian(dataset.edge_index, dataset.num_nodes)
-        train_adj = val_adj = test_adj = full_adj
+    best_val_f1, best_epoch, epochs_run = _train_graph_model(
+        model, criterion, optimizer, x_tensor, y_tensor, train_idx, val_idx, dataset.labels[splits.val_mask],
+        (train_adj,), (val_adj,), epochs, patience)
 
-    model = HybridGCN(
-        in_dim=x_tensor.shape[1],
-        local_dim=local_dim,
-        hidden_dim=hidden_dim,
-        out_dim=2,
-        dropout=0.2,
-    )
-    criterion = FocalLoss(alpha=0.75, gamma=2.0)
-    optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=1e-4)
-
-    best_val_f1 = -1.0
-    best_weights = None
-    patience_counter = 0
-
-    for epoch in range(epochs):
-        model.train()
-        optimizer.zero_grad()
-        logits = model(x_tensor, train_adj)
-        loss = criterion(logits[train_idx], y_tensor[train_idx])
-        loss.backward()
-        optimizer.step()
-
-        # Validation
-        model.eval()
-        with torch.no_grad():
-            val_logits = model(x_tensor, val_adj)[val_idx]
-            val_probs = F.softmax(val_logits, dim=-1)[:, 1].numpy()
-            y_val_np = dataset.labels[splits.val_mask]
-            thresh, val_f1 = find_optimal_threshold(y_val_np, val_probs)
-
-        if val_f1 > best_val_f1:
-            best_val_f1 = val_f1
-            best_weights = copy.deepcopy(model.state_dict())
-            patience_counter = 0
-        else:
-            patience_counter += 1
-            if patience_counter >= patience:
-                break
-
-    if best_weights is not None:
-        model.load_state_dict(best_weights)
-
-    model.eval()
-    with torch.no_grad():
-        # RB-18 fix (Milestone M1): causal inference. The threshold is calibrated on validation
-        # predictions computed with the graph available up to the end of validation (val_adj),
-        # as train_eval_sparse_gcn already does. Each exported probability uses the graph of its
-        # node's own period. (Previously everything used test_adj, so train/val predictions and the
-        # threshold could see test-period neighbours. On Elliptic, whose edges are all intra-timestep,
-        # this is numerically identical; it mattered only for graphs with cross-period edges.)
-        train_probs_all = F.softmax(model(x_tensor, train_adj), dim=-1)[:, 1].numpy()
-        val_probs_all = F.softmax(model(x_tensor, val_adj), dim=-1)[:, 1].numpy()
-        test_probs_all = F.softmax(model(x_tensor, test_adj), dim=-1)[:, 1].numpy()
-
-        val_probs = val_probs_all[val_idx.numpy()]
-        opt_thresh, _ = find_optimal_threshold(dataset.labels[splits.val_mask], val_probs)
-
-        test_probs = test_probs_all[test_idx.numpy()]
-        all_probs = np.where(splits.train_node_mask, train_probs_all,
-                             np.where(splits.val_node_mask, val_probs_all, test_probs_all))
-
-    metrics = calculate_forensic_metrics(dataset.labels[splits.test_mask], test_probs, threshold=opt_thresh)
+    # RB-18 fix (Milestone M1): causal inference. The threshold is calibrated on validation
+    # predictions computed with the graph available up to the end of validation (val_adj),
+    # as train_eval_sparse_gcn already does. Each exported probability uses the graph of its
+    # node's own period. (Previously everything used test_adj, so train/val predictions and the
+    # threshold could see test-period neighbours. On Elliptic, whose edges are all intra-timestep,
+    # this is numerically identical; it mattered only for graphs with cross-period edges.)
+    metrics, all_probs, opt_thresh, val_probs, test_probs = _finish_graph_model(
+        model, x_tensor, dataset.labels, splits, (train_adj,), (val_adj,), (test_adj,), val_idx, test_idx, evaluate_test)
     metrics["model"] = model_name
     metrics["seed"] = seed
     metrics["evaluation_mode"] = evaluation_mode
+    _fill_record(record, model=model, kind="torch", model_class="HybridGCN", ctor_kwargs=ctor, graph="symmetric",
+                 feature_dim=int(x_tensor.shape[1]), threshold=opt_thresh, val_probs=val_probs, all_probs=all_probs,
+                 test_probs=test_probs,
+                 hyperparameters={"lr": lr, "hidden_dim": hidden_dim, "dropout": dropout, "weight_decay": weight_decay,
+                                  "focal_alpha": focal_alpha, "focal_gamma": focal_gamma, "patience": patience},
+                 n_params=_n_params(model), best_epoch=best_epoch, epochs_run=epochs_run,
+                 stopped_early=epochs_run < epochs, max_epochs=epochs, best_val_f1_training=float(best_val_f1),
+                 **_val_summary(dataset.labels[splits.val_mask], val_probs, opt_thresh))
     return metrics, all_probs, opt_thresh
 
 
@@ -413,6 +528,12 @@ def train_eval_directed_hybrid_gcn(
     lr: float = 0.005,
     hidden_dim: int = 64,
     patience: int = 15,
+    dropout: float = 0.2,
+    weight_decay: float = 1e-4,
+    focal_alpha: float = 0.75,
+    focal_gamma: float = 2.0,
+    record: Optional[Dict[str, Any]] = None,
+    evaluate_test: bool = True,
 ) -> Tuple[Dict[str, Any], Optional[np.ndarray], float]:
     """
     Trains and evaluates Directed Hybrid GCN with dual-encoder fusion and asymmetric message passing.
@@ -428,80 +549,32 @@ def train_eval_directed_hybrid_gcn(
     test_idx = torch.tensor(np.where(splits.test_mask)[0], dtype=torch.long)
 
     # Build directed Laplacians
-    if evaluation_mode == "temporal":
-        train_edges = filter_temporal_edges(dataset.edge_index, dataset.timesteps, max_timestep=30)
-        train_in, train_out = build_directed_sparse_laplacians(train_edges, dataset.num_nodes)
+    train_g, val_g, test_g = _dir_adjs(dataset, evaluation_mode)
 
-        val_edges = filter_temporal_edges(dataset.edge_index, dataset.timesteps, max_timestep=34)
-        val_in, val_out = build_directed_sparse_laplacians(val_edges, dataset.num_nodes)
+    ctor = {"in_dim": int(x_tensor.shape[1]), "local_dim": local_dim, "hidden_dim": hidden_dim, "out_dim": 2,
+            "dropout": dropout}
+    model = DirectedHybridGCN(**ctor)
+    criterion = FocalLoss(alpha=focal_alpha, gamma=focal_gamma)
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
 
-        test_edges = filter_temporal_edges(dataset.edge_index, dataset.timesteps, max_timestep=49)
-        test_in, test_out = build_directed_sparse_laplacians(test_edges, dataset.num_nodes)
-    else:
-        full_in, full_out = build_directed_sparse_laplacians(dataset.edge_index, dataset.num_nodes)
-        train_in = val_in = test_in = full_in
-        train_out = val_out = test_out = full_out
+    best_val_f1, best_epoch, epochs_run = _train_graph_model(
+        model, criterion, optimizer, x_tensor, y_tensor, train_idx, val_idx, dataset.labels[splits.val_mask],
+        train_g, val_g, epochs, patience)
 
-    model = DirectedHybridGCN(
-        in_dim=x_tensor.shape[1],
-        local_dim=local_dim,
-        hidden_dim=hidden_dim,
-        out_dim=2,
-        dropout=0.2,
-    )
-    criterion = FocalLoss(alpha=0.75, gamma=2.0)
-    optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=1e-4)
-
-    best_val_f1 = -1.0
-    best_weights = None
-    patience_counter = 0
-
-    for epoch in range(epochs):
-        model.train()
-        optimizer.zero_grad()
-        logits = model(x_tensor, train_in, train_out)
-        loss = criterion(logits[train_idx], y_tensor[train_idx])
-        loss.backward()
-        optimizer.step()
-
-        # Validation
-        model.eval()
-        with torch.no_grad():
-            val_logits = model(x_tensor, val_in, val_out)[val_idx]
-            val_probs = F.softmax(val_logits, dim=-1)[:, 1].numpy()
-            y_val_np = dataset.labels[splits.val_mask]
-            thresh, val_f1 = find_optimal_threshold(y_val_np, val_probs)
-
-        if val_f1 > best_val_f1:
-            best_val_f1 = val_f1
-            best_weights = copy.deepcopy(model.state_dict())
-            patience_counter = 0
-        else:
-            patience_counter += 1
-            if patience_counter >= patience:
-                break
-
-    if best_weights is not None:
-        model.load_state_dict(best_weights)
-
-    model.eval()
-    with torch.no_grad():
-        # RB-18 fix (Milestone M1): causal inference, as in train_eval_hybrid_gcn above.
-        train_probs_all = F.softmax(model(x_tensor, train_in, train_out), dim=-1)[:, 1].numpy()
-        val_probs_all = F.softmax(model(x_tensor, val_in, val_out), dim=-1)[:, 1].numpy()
-        test_probs_all = F.softmax(model(x_tensor, test_in, test_out), dim=-1)[:, 1].numpy()
-
-        val_probs = val_probs_all[val_idx.numpy()]
-        opt_thresh, _ = find_optimal_threshold(dataset.labels[splits.val_mask], val_probs)
-
-        test_probs = test_probs_all[test_idx.numpy()]
-        all_probs = np.where(splits.train_node_mask, train_probs_all,
-                             np.where(splits.val_node_mask, val_probs_all, test_probs_all))
-
-    metrics = calculate_forensic_metrics(dataset.labels[splits.test_mask], test_probs, threshold=opt_thresh)
+    # RB-18 fix (Milestone M1): causal inference, as in train_eval_hybrid_gcn above.
+    metrics, all_probs, opt_thresh, val_probs, test_probs = _finish_graph_model(
+        model, x_tensor, dataset.labels, splits, train_g, val_g, test_g, val_idx, test_idx, evaluate_test)
     metrics["model"] = model_name
     metrics["seed"] = seed
     metrics["evaluation_mode"] = evaluation_mode
+    _fill_record(record, model=model, kind="torch", model_class="DirectedHybridGCN", ctor_kwargs=ctor, graph="directed",
+                 feature_dim=int(x_tensor.shape[1]), threshold=opt_thresh, val_probs=val_probs, all_probs=all_probs,
+                 test_probs=test_probs,
+                 hyperparameters={"lr": lr, "hidden_dim": hidden_dim, "dropout": dropout, "weight_decay": weight_decay,
+                                  "focal_alpha": focal_alpha, "focal_gamma": focal_gamma, "patience": patience},
+                 n_params=_n_params(model), best_epoch=best_epoch, epochs_run=epochs_run,
+                 stopped_early=epochs_run < epochs, max_epochs=epochs, best_val_f1_training=float(best_val_f1),
+                 **_val_summary(dataset.labels[splits.val_mask], val_probs, opt_thresh))
     return metrics, all_probs, opt_thresh
 
 
