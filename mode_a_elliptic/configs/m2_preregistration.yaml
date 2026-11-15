@@ -1,0 +1,89 @@
+# Milestone M2 pre-registration: Fair Model Tuning and Reproducibility
+# ---------------------------------------------------------------------------------------------
+# Approved 2026-11-15 (docs/research/M2_PLAN.md): 20 trials per configuration, selection on
+# validation PR-AUC, 10 final seeds, RF-93 and LR-93 added (capacity-matched variants NOT added).
+#
+# This file is committed BEFORE any tuning run. Its SHA-256 is recorded in every M2 run's
+# provenance and in the selection lock file; the M2 runners refuse to run if it differs from the
+# committed version. Nothing here may be changed after tuning starts.
+
+milestone: M2
+frozen_runs:            # never written by M2 (the runners refuse any output path inside them)
+  - outputs/mode_a/runs/m1_baseline_20261115
+
+configs:                # 10 configurations = the 8 from M1 + LR-93 + RF-93
+  - LR-93
+  - LR-165
+  - RF-93
+  - RF-165
+  - MLP-93
+  - MLP-165
+  - SparseGCN-93
+  - SparseGCN-165
+  - HybridGCN-165
+  - DirectedHybridGCN-165
+
+protocol:
+  split: {train: [1, 30], val: [31, 34], test: [35, 49]}   # unchanged from M1
+  scaler: StandardScaler fitted on train-period nodes (ts <= 30)
+  max_epochs: 100                 # neural models; fixed, not tuned
+  early_stopping_metric: val_f1   # unchanged from M1 (best-validation-F1 state restored)
+  threshold_metric: val_f1        # F1-max on validation, candidates in [0.05, 0.95]
+  torch_num_threads: 4            # fixed for determinism (training is memory-bound; see M2 report)
+
+tuning:
+  n_trials: 20                    # per configuration, identical for every configuration
+  trial_0: m1_defaults            # trial 0 is the M1 setting; trials 1..19 are random samples
+  tuning_seeds: [1001, 1002]      # each trial = mean over these seeds; disjoint from final seeds
+  sampler_seed: 20261115          # numpy default_rng; one sample stream per family
+  shared_neural_trials: true      # all 6 neural configurations receive the identical 20 trials
+  selection_metric: val_pr_auc    # mean over tuning seeds, validation split (ts 31-34) only
+  tie_break: [fewer_params, lower_trial_index]
+  test_labels: masked             # every ts 35-49 label is set to -1 before tuning; no test metric is computed
+
+search_space:
+  neural:                         # MLP, SparseGCN, HybridGCN, DirectedHybridGCN
+    hidden_dim:   {choice: [32, 64, 128]}
+    dropout:      {choice: [0.0, 0.1, 0.2, 0.3, 0.5]}
+    lr:           {loguniform: [0.001, 0.03]}
+    weight_decay: {loguniform: [1.0e-6, 1.0e-3]}
+    focal_alpha:  {choice: [0.5, 0.75, 0.9]}
+    focal_gamma:  {choice: [0.0, 1.0, 2.0, 3.0]}
+    patience:     {choice: [10, 15, 25]}
+  lr:
+    C:            {loguniform: [0.001, 100.0]}
+  rf:
+    n_estimators:     {choice: [100, 200, 300, 500]}
+    max_depth:        {choice: [10, 15, 20, 30, null]}
+    min_samples_leaf: {choice: [1, 2, 5, 10]}
+    max_features:     {choice: [sqrt, 0.3]}
+
+m1_defaults:                      # trial 0 (the shared M1 settings)
+  neural: {hidden_dim: 64, dropout: 0.2, lr: 0.005, weight_decay: 1.0e-4, focal_alpha: 0.75, focal_gamma: 2.0, patience: 15}
+  lr: {C: 1.0}
+  rf: {n_estimators: 150, max_depth: 15, min_samples_leaf: 1, max_features: sqrt}
+
+final:
+  eval_seeds: [42, 123, 456, 789, 2026, 17, 271, 828, 1729, 31415]   # 5 M1 seeds + 5 new
+  lock_file: mode_a_elliptic/configs/m2_selected_configs.json         # committed before any test evaluation
+  save_checkpoints: true
+
+statistics:
+  reference: HybridGCN-165
+  primary_comparisons:            # (a, b): difference = a - b
+    - [HybridGCN-165, RF-165]
+    - [HybridGCN-165, MLP-93]
+    - [HybridGCN-165, SparseGCN-165]
+    - [DirectedHybridGCN-165, HybridGCN-165]
+  metrics: [pr_auc, f1]
+  primary_test: wilcoxon_signed_rank_two_sided_exact   # over the 10 seed-paired differences
+  multiplicity: holm              # across the 4 primary comparisons, separately per metric
+  alpha: 0.05
+  hierarchical_bootstrap: {n_boot: 2000, seed: 0, resample: [seeds, test_timesteps], ci: 95}
+  sensitivity_bootstrap: {n_boot: 1000, unit: transaction, per_seed: true}   # M1-style; secondary only
+  secondary_comparisons: exploratory_unadjusted   # HybridGCN-165 vs every other config; X-93 vs X-165
+
+per_timestep:
+  windows: {early: [35, 42], late: [43, 49]}
+  descriptive_shift: [illicit_share, mean_abs_standardized_feature_shift]   # descriptive only; no causal claim
+  used_for_selection: false
