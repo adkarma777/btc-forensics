@@ -1,8 +1,27 @@
 # BTxC Forensix — Architecture Migration Plan
 
-**Status:** PROPOSAL. Nothing has been moved, renamed, deleted or edited. Awaiting approval.  
+**Status:** **EXECUTED** on branch `migration/two-module-layout` (2026-11-15). Section 0 records the layout as built and every deviation from this proposal. Sections A–I below are the original proposal, kept unchanged as a record (their "current structure" describes the pre-migration repository).  
 **Prepared:** 2026-11-15, on branch `feature/unified-btxc-forensics` (HEAD `2174024`, with a large staged/unstaged working tree).  
-**Companion document:** `docs/CLAUDE_PROJECT_UNDERSTANDING.md` (the discovery audit; its findings are referenced here rather than repeated).
+**Companion document:** `docs/CLAUDE_PROJECT_UNDERSTANDING.md` (the discovery audit; its findings are referenced here rather than repeated).  
+**Execution log:** `docs/migration/MIGRATION_LOG.md` (commits) and `docs/migration/phase*/PHASE*_REPORT.md`.
+
+## 0. As-executed layout and deviations from the proposal
+
+The executed phases followed the user's later specification: 0 baseline, 1 structural separation, 2 dependency separation, 3 data and artifact isolation, 4 unified CLI, 5 documentation and cleanup. The layout as built is described in `README.md` ("Repository layout").
+
+| Topic | Proposed (sections C/F below) | Executed | Reason |
+|---|---|---|---|
+| Package depth | Sub-packages (`data/`, `graph/`, `models/`, `benchmark/`, `heuristics/`, `shared/nn/`, …) | **Flat** packages. Only `tests/`, `configs/` and `mode_b_bitcoin/experimental/` are sub-folders; **file names unchanged** | User rule: "adjust sub-folders only when forced; do not create empty packages". Unchanged names kept the moves pure (`R100`) |
+| Shared module names | `metrics.py`, `nn/layers.py`, `nn/losses.py`, `graph/sparse_adjacency.py`, `paths.py` | `shared/evaluate.py`, `shared/models.py`, `shared/graph_builder.py`, `shared/reporting.py`, `shared/seeding.py`. **No `paths.py` / run-id directories** | Original names kept. Outputs are namespaced per mode (`outputs/mode_a|mode_b/`), but files with the same name overwrite earlier runs *within* that namespace (not across modes, and never in `output/`) |
+| CLI | `app/btxc.py` | `app/main.py` (`python -m app.main …`) | User specification |
+| E1–E6 checkpoints | `archive/dev_investigation/…` | `checkpoints/mode_a/historical/run_20261103_121836/` + `VALIDITY.md` | User decision (Phase 3) |
+| Elliptic data | optionally `data/mode_a/…` | stays at `data/elliptic_bitcoin_dataset/` | User decision 2 |
+| Mode B CSVs | `data/mode_b/raw/` | `data/mode_b/synthetic/` | Address checksums show they are synthetic (RB-13) |
+| Legacy `output/` | freeze / optionally relocate | **frozen in place**; SHA-256 checked by `tests/test_paths.py` | User decision 3 |
+| Compatibility shims | removed in Phase 5 | **kept** (20 logic-free shims + 1 for the archived legacy pipeline) | Legacy commands are still documented and in use; removal needs a separate decision |
+| `pyproject.toml` | add | not added | Not needed: everything runs from the repo root via `python -m`; `requirements.txt` was added in Phase 0 |
+| `test_project.py` | archive or replace | archived; `pytest.ini` restricts collection to the active suites | It checked artifacts that never existed |
+| Bug fixes | out of scope | out of scope. All issues are logged in `docs/RESEARCH_BUG_LOG.md` (RB-01…RB-17); only RB-14 (a test-data path) was resolved | Migration rule |
 
 **Goal:** one BTxC Forensix project made of two independent modules.
 

@@ -255,11 +255,11 @@ def run_deep_verification():
         "outputs/mode_a/adversarial_leakage_results.json",
         # Mode B artifacts (btc_results.json, btc_btxc_forensix.html) removed from this Mode A
         # checker in migration Phase 3: Mode A must not depend on Mode B outputs.
-        "AUDIT_REPORT.md",
-        "DATASET_AUDIT.md",
-        "MODEL_ARCHITECTURE.md",
-        "EXPERIMENT_PROTOCOL.md",
-        "EXPLAINABILITY.md",
+        "archive/historical_reports/AUDIT_REPORT.md",  # moved in migration Phase 5
+        "docs/mode_a/DATASET_AUDIT.md",
+        "docs/mode_a/MODEL_ARCHITECTURE.md",
+        "docs/mode_a/EXPERIMENT_PROTOCOL.md",
+        "docs/mode_a/EXPLAINABILITY.md",
     ]
 
     for f_path in required_outputs:

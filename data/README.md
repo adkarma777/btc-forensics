@@ -6,7 +6,7 @@ Verify from the repo root with `grep -v '^#' data/MANIFEST.sha256 | sha256sum -c
 | Path | Mode | Origin | Status |
 |---|---|---|---|
 | `elliptic_bitcoin_dataset/` | A | Kaggle Elliptic dataset; identical sizes to the contents of `archive (1).zip`. MD5 of the three files concatenated is `91a50dc868bd3d0788c45a632740a644` (matches the E1–E6 checkpoints) | **Real benchmark data.** Gitignored (≈697 MB). Location kept unchanged by decision (2026-11-15) |
-| `mode_a/fixtures/elliptic_synthetic_1605/` | A (tests only) | Restored byte-for-byte on 2026-11-15 from git HEAD `2174024:data/elliptic/*.csv` (those were staged as deleted) | **SYNTHETIC fixture**: 1,605 nodes, 166 feature columns, txIds from 100001. Not the Elliptic dataset. It is the data behind `reports/experimental_results.md` |
+| `mode_a/fixtures/elliptic_synthetic_1605/` | A (tests only) | Restored byte-for-byte on 2026-11-15 from git HEAD `2174024:data/elliptic/*.csv` (those were staged as deleted) | **SYNTHETIC fixture**: 1,605 nodes, 166 feature columns, txIds from 100001. Not the Elliptic dataset. It is the data behind `archive/historical_reports/reports/experimental_results.md` (moved there in migration Phase 5) |
 | `mode_b/synthetic/btc_transactions.csv` | B | Restored from HEAD `2174024:btc_transactions.csv` (200 rows) | **Synthetic / not real Bitcoin data** (see below) |
 | `mode_b/synthetic/btc_transactions_1000.csv` | B | Restored from HEAD `2174024:btc_transactions_1000.csv` (1,000 rows) | **Not real Bitcoin data** (see below). Origin otherwise UNKNOWN |
 | `mode_b/synthetic/btc_presentation.csv`, `btc_presentation174.csv` | B | Restored from HEAD. Produced by `generate_presentation_dataset.py` (default output name `btc_presentation.csv`) | **Synthetic** |

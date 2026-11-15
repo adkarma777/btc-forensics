@@ -4,7 +4,7 @@
 
 ## What these files are (VERIFIED 2026-11-15)
 
-- `E1_best.ckpt` … `E6_best.ckpt` were produced by `dev_investigation/full_training.py` on the real Elliptic dataset. The stored `dataset_hash` `91a50dc868bd3d0788c45a632740a644` matches the MD5 of `data/elliptic_bitcoin_dataset/*.csv`.
+- `E1_best.ckpt` … `E6_best.ckpt` were produced by `archive/dev_investigation/full_training.py` on the real Elliptic dataset. The stored `dataset_hash` `91a50dc868bd3d0788c45a632740a644` matches the MD5 of `data/elliptic_bitcoin_dataset/*.csv`.
 - Each contains a `state_dict`, scaler mean and scale, config, `best_threshold`, `best_epoch` and the in-sample metrics. The pickles reference only `torch`, `numpy`, `collections` and `_codecs`; there are no project-class references.
 - SHA-256 hashes: `docs/migration/phase0/checkpoints_manifest.sha256`.
 
@@ -18,7 +18,7 @@
 
 All runs ended at epoch 199–200, so early stopping never triggered. Model labels in the docs are also wrong: E2/E4 are `HybridGCN` with an incoming-only adjacency, not `DirectedHybridGCN`, and E2/E6 are single-encoder (`agg_dim = 0`).
 
-Details: `docs/CLAUDE_PROJECT_UNDERSTANDING.md` §J; deferred bug RB-01 in `docs/migration/RESEARCH_BUGS_DEFERRED.md`.
+Details: `docs/CLAUDE_PROJECT_UNDERSTANDING.md` §J (the audit predates the move; it describes the checkpoints at their original location `dev_investigation/training_runs/`); deferred bug RB-01 in `docs/RESEARCH_BUG_LOG.md`.
 
 ## Permitted uses
 

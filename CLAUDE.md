@@ -6,71 +6,53 @@
 
 ## 1. System Overview
 
-BTxC Forensix is a dual-subsystem Bitcoin transaction forensics and graph machine learning framework:
+One project, two independent modules plus shared infrastructure (layout established by the 2026-11-15 architecture migration, `docs/migration/MIGRATION_LOG.md`):
 
-- **Mode A (Benchmark Graph ML):** Explores the canonical **Elliptic Bitcoin AML Benchmark** (203,769 transactions, 234,355 directed edges, 49 timesteps). Implements leakage-resistant temporal splitting, Inductive Dual-Encoder GNNs (`HybridGCN`), Directed GNNs (`DirectedHybridGCN`), Layer Normalization, Focal Loss, and axiomatic Integrated Gradients explainability.
-- **Mode B (Raw Bitcoin UTXO Forensics):** Analyzes raw UTXO transactions (`btc_transactions.csv`), applying Algorithms 1–4 for change address detection, Disjoint-Set Union (DSU) entity clustering, wash trading passes, 29-D forensic feature extraction, and D3.js interactive graph rendering.
+- **Mode A: Elliptic AML graph ML (`mode_a_elliptic/`).** The Elliptic benchmark (203,769 transactions, 234,355 directed edges, all intra-timestep, 49 timesteps, 165 features). Temporal splitting, LR/RF/MLP/SparseGCN baselines, the dual-encoder `HybridGCN`, `DirectedHybridGCN`, LayerNorm, Focal Loss, Integrated Gradients. Never uses raw UTXO data.
+- **Mode B: raw Bitcoin UTXO forensics (`mode_b_bitcoin/`).** Algorithms 1–4 (change-address heuristics, DSU clustering), sweep/peel/wash/dust indicators, 29-D feature extraction, D3.js dashboard. Never uses Elliptic data or labels. GNN training on its tensor is EXPERIMENTAL (`mode_b_bitcoin/experimental/`, RB-05).
+- **`shared/`**: only infrastructure used by both modes (seeding, metrics and threshold search, reporting, sparse adjacency, generic GCN/MLP layers, FocalLoss).
+- **`app/main.py`**: the single CLI that selects a mode (dispatch only).
+
+**Research status:** no validated benchmark result exists yet. E1–E6 (`checkpoints/mode_a/historical/`) were trained with test labels, and the Mode B CSVs are synthetic. Open issues: `docs/RESEARCH_BUG_LOG.md`. Discovery audit: `docs/CLAUDE_PROJECT_UNDERSTANDING.md`.
 
 ---
 
 ## 2. Core Commands & Workflows
 
-### Running Test Suites
 ```bash
-# Run full unit and anti-leakage test suite (29 tests)
-python -m unittest discover tests
+python -m pytest -q                                   # all active tests (pytest.ini testpaths)
 
-# Run end-to-end integration and artifact verification
-python test_project.py
+python -m app.main                                    # overview; `python -m app.main mode-a|mode-b` lists commands
+python -m app.main mode-a audit-data                  # Elliptic dataset audit -> outputs/mode_a/
+python -m app.main mode-a train --epochs 100 --seeds 42 123   # multi-seed benchmark (TRAINS; long-running)
+python -m app.main mode-a verify-leakage              # adversarial leakage suite (synthetic data)
+python -m app.main mode-b analyze --input data/mode_b/synthetic/btc_transactions.csv   # heuristics + D3 dashboard -> outputs/mode_b/
+python -m app.main mode-b train-npz --npz outputs/mode_b/hybrid_graph.npz             # EXPERIMENTAL
 ```
 
-### Mode A: Elliptic Benchmark Graph ML
-```bash
-# Run official Mode A Elliptic Benchmark across multiple seeds:
-python train_hybrid_gnn.py --elliptic --epochs 100 --seeds 42 123
-
-# Run baseline comparisons:
-python src/baselines.py --seeds 42 123 456
-
-# Audit dataset integrity and generate statistics JSON:
-python scripts/audit_dataset.py
-```
-
-### Mode B: Raw Bitcoin UTXO Heuristics & GUI
-```bash
-# Run UTXO heuristics, DSU clustering, and D3.js visualization:
-python main.py --input btc_transactions.csv
-
-# Train GNN on extracted 29-D Mode B graph tensor:
-python train_hybrid_gnn.py --npz output/hybrid_graph.npz --epochs 50
-```
+Legacy commands (`python train_hybrid_gnn.py --elliptic`, `python main.py`, `python elliptic_integration.py`, …) still work through logic-free compatibility shims at the old paths. `mode-a ablate` is broken (RB-16).
 
 ---
 
 ## 3. Architecture & Key Modules
 
 ```
-btc-forensics/
-├── src/
-│   ├── models.py           # Dual-Encoder HybridGCN, DirectedHybridGCN, SparseGCN, LayerNorm, FocalLoss
-│   ├── temporal_split.py   # Strict chronological split (TS 1-30 train, 31-34 val, 35-49 test) & train-only scaling
-│   ├── data_loader.py      # Robust 165-feature loader with metadata column separation and path fallback
-│   ├── graph_builder.py    # PyTorch sparse COO Laplacians (symmetric & directed in/out flows)
-│   ├── evaluate.py         # Vectorized threshold search on val set, forensic error rates (FPR, FNR, BACC)
-│   ├── explain.py          # Axiomatic Integrated Gradients, subgraphs, perturbation tests, 10-point docket
-│   ├── baselines.py        # Multi-seed comparative baselines (LR, RF, MLP, Pure GCN, Hybrid GCN, Directed GCN)
-│   ├── config.py           # Typed application and training configuration schemas
-│   └── feature_extractor.py # 29-D UTXO forensic and topological feature extractor (Mode B)
-├── tests/
-│   ├── test_temporal_leakage.py # Mathematical proofs for temporal mask, scaler, graph & LayerNorm isolation
-│   ├── test_models.py           # Forward/backward gradient checks and masking invariants
-│   ├── test_explainability.py   # Integrated Gradients, subgraphs, and court-admissible report validation
-│   ├── test_mode_b_isolation.py # Mode B independent execution validation
-│   └── test_pipeline.py         # End-to-end integration test suite
-├── tangle_heuristic_mapper.py   # Algorithms 1-4, DSU clustering, wash trading pass (Mode B)
-├── tangle_renderer.py           # Standalone D3.js interactive GUI renderer (Mode B)
-├── train_hybrid_gnn.py          # Main CLI for Mode A & Mode B GNN training
-└── test_project.py              # Verification suite covering all pipelines and output artifacts
+app/main.py                      unified CLI (runpy dispatch; imports neither mode statically)
+mode_a_elliptic/                 config.py + configs/default.yaml, data_loader.py, temporal_split.py,
+                                 graph_builder.py (filter_temporal_edges), models.py (HybridGCN, DirectedHybridGCN),
+                                 baselines.py, train.py, elliptic_integration.py, ablations.py, explain.py,
+                                 audit_dataset.py, verify_adversarial_leakage.py, verify_deep_acceptance.py, tests/
+mode_b_bitcoin/                  tangle_heuristic_mapper.py, dust_attack.py, hybrid_feature_extractor.py,
+                                 feature_extractor.py, tangle_renderer.py (D3.js), main.py,
+                                 generate_presentation_dataset.py, experimental/train_npz.py, tests/
+shared/                          evaluate.py, models.py, graph_builder.py, reporting.py, seeding.py
+tests/                           test_architecture.py (boundaries), test_paths.py (data/output isolation), test_app_cli.py
+data/elliptic_bitcoin_dataset/   real Elliptic CSVs (gitignored; location fixed)
+data/mode_a/fixtures/, data/mode_b/synthetic/   synthetic data (see data/README.md, MANIFEST.sha256)
+checkpoints/mode_a/historical/   E1-E6 checkpoints + VALIDITY.md (historical, invalid as test results)
+outputs/mode_a/, outputs/mode_b/ all new results (gitignored)
+output/                          FROZEN legacy artifacts: never write here
+archive/                         inactive, preserved material (archive/README.md); never import it
 ```
 
 ---
@@ -89,3 +71,13 @@ btc-forensics/
    - The feature CSV contains 167 columns: column 0 is `txId`, column 1 is `timestep`. Exactly 165 features (93 local, 72 aggregated) must be used as numerical inputs.
 5. **Masking Unknown Nodes:**
    - Unknown transactions (`class == -1`) must never contribute to supervised cross-entropy or focal losses.
+
+---
+
+## 5. Repository Rules
+
+1. **Module boundaries:** `mode_a_elliptic` and `mode_b_bitcoin` may import `shared` only; `shared` and `app` import neither mode statically; nothing imports `archive/` or the legacy shim paths (`src.*`, root-level modules). Enforced by `tests/test_architecture.py`.
+2. **Outputs:** Mode A writes only under `outputs/mode_a/`, Mode B only under `outputs/mode_b/`. Never write to the frozen `output/` (checked against its SHA-256 manifest by `tests/test_paths.py`).
+3. **Preservation:** never delete or overwrite datasets, checkpoints or historical results; move obsolete material to `archive/` with `git mv` and a justification. Never run `archive/quarantine/cleanup_artifacts.py`, nor `archive/run_full_elliptic_pipeline.py` with its default `--output-dir`.
+4. **Research bugs** are logged in `docs/RESEARCH_BUG_LOG.md` and fixed only in approved milestones. Never present E1–E6 metrics, Mode B GNN metrics or archived report numbers as results.
+5. **Excluded edits:** the unstaged 178-D bridge in `mode_b_bitcoin/feature_extractor.py` (RB-03) must never be committed; see `archive/patches/`.
