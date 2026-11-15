@@ -175,24 +175,5 @@ def build_directed_sparse_laplacians(
     return adj_in, adj_out
 
 
-def filter_temporal_edges(
-    edge_index: np.ndarray,
-    timesteps: np.ndarray,
-    max_timestep: int,
-) -> np.ndarray:
-    """
-    Constructs a temporally restricted edge index where both source and destination
-    nodes must have timestep <= max_timestep.
-    Enforces strict temporal boundary: eliminates graph lookahead leakage.
-    """
-    src_nodes = edge_index[0]
-    dst_nodes = edge_index[1]
-
-    src_ts = timesteps[src_nodes]
-    dst_ts = timesteps[dst_nodes]
-
-    # Valid edges only within the observable temporal window
-    valid_mask = (src_ts <= max_timestep) & (dst_ts <= max_timestep)
-    filtered_edge_index = edge_index[:, valid_mask]
-
-    return filtered_edge_index
+# NOTE (migration Phase 2): filter_temporal_edges (timestep-based filtering, Elliptic
+# semantics) moved verbatim to mode_a_elliptic/graph_builder.py.

@@ -25,10 +25,12 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from src.data_loader import load_elliptic_dataset
-from src.graph_builder import build_sparse_normalized_laplacian, filter_temporal_edges
-from src.models import FocalLoss, HybridGCN, SparseGCN
-from src.temporal_split import create_temporal_splits
+from mode_a_elliptic.data_loader import load_elliptic_dataset
+from mode_a_elliptic.graph_builder import filter_temporal_edges
+from shared.graph_builder import build_sparse_normalized_laplacian
+from mode_a_elliptic.models import HybridGCN
+from shared.models import FocalLoss, SparseGCN
+from mode_a_elliptic.temporal_split import create_temporal_splits
 
 
 class TestTemporalLeakagePrevention(unittest.TestCase):

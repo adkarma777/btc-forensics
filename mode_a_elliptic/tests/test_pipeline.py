@@ -28,21 +28,16 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from src.config import AppConfig
-from src.data_loader import load_elliptic_dataset
-from src.evaluate import calculate_forensic_metrics, compute_precision_at_k, find_optimal_threshold
-from src.explain import explain_transaction_features, explain_transaction_subgraph, verify_explanation_by_perturbation
-from src.feature_extractor import ALL_FEATURE_NAMES, FEATURE_DICTIONARY, extract_hybrid_dataset_from_raw
-from src.graph_builder import build_directed_sparse_laplacians, build_sparse_normalized_laplacian, filter_temporal_edges
-from src.models import DirectedSparseGCN, FocalLoss, SparseGCN, TabularMLP
-from src.temporal_split import create_temporal_splits
-from tangle_heuristic_mapper import (
-    DisjointSet, Transaction, _derive_btc_parents,
-    cluster_and_analyze, detect_wash_trading_pass,
-    excess_input_filter, first_time_recipient,
-    is_sweep, is_wash_trading, large_value_examiner,
-    load_transactions_csv,
-)
+from mode_a_elliptic.config import AppConfig
+from mode_a_elliptic.data_loader import load_elliptic_dataset
+from shared.evaluate import calculate_forensic_metrics, compute_precision_at_k, find_optimal_threshold
+from mode_a_elliptic.explain import explain_transaction_features, explain_transaction_subgraph, verify_explanation_by_perturbation
+from mode_a_elliptic.graph_builder import filter_temporal_edges
+from shared.graph_builder import build_directed_sparse_laplacians, build_sparse_normalized_laplacian
+from shared.models import DirectedSparseGCN, FocalLoss, SparseGCN, TabularMLP
+from mode_a_elliptic.temporal_split import create_temporal_splits
+# NOTE (migration Phase 2): the Mode B imports (feature_extractor, tangle_heuristic_mapper)
+# moved with their tests to mode_b_bitcoin/tests/test_heuristics.py.
 
 
 class TestBTxCDataPipeline(unittest.TestCase):
@@ -96,82 +91,6 @@ class TestBTxCDataPipeline(unittest.TestCase):
         sparse_adj = build_sparse_normalized_laplacian(filtered_edges, num_nodes=4)
         self.assertTrue(sparse_adj.is_sparse)
         self.assertEqual(sparse_adj.shape, (4, 4))
-
-
-class TestForensicHeuristics(unittest.TestCase):
-
-    def test_algorithm_1_excess_input_filter(self):
-        """Synthetic test for Algorithm 1: output < min(inputs)."""
-        tx_match = Transaction(
-            id=1, type="synthetic", timestamp="ts-1", parents=[],
-            input_addresses=["addr_in1", "addr_in2"],
-            input_values=[50000, 70000],  # min = 50000
-            output_addresses=["addr_out_payment", "addr_out_change"],
-            output_values=[80000, 39000],  # 39000 < 50000 -> change
-        )
-        match, change_addr = excess_input_filter(tx_match)
-        self.assertEqual(match, 1)
-        self.assertEqual(change_addr, "addr_out_change")
-
-    def test_algorithm_2_large_value_examiner(self):
-        """Synthetic test for Algorithm 2: dominating output > 85%."""
-        tx_lve = Transaction(
-            id=2, type="synthetic", timestamp="ts-2", parents=[],
-            input_addresses=["addr_in1"],
-            input_values=[1000000],
-            output_addresses=["addr_big_change", "addr_small_payment"],
-            output_values=[950000, 45000],  # (950k - 45k)/950k = 95.2% > 85%
-        )
-        match, change_addr = large_value_examiner(tx_lve, t=0.85)
-        self.assertEqual(match, 1)
-        self.assertEqual(change_addr, "addr_big_change")
-
-    def test_algorithm_3_first_time_recipient(self):
-        """Synthetic test for Algorithm 3: exactly one brand new address."""
-        history = {"addr_known_1", "addr_known_2", "addr_in1"}
-        tx_ftr = Transaction(
-            id=3, type="synthetic", timestamp="ts-3", parents=[],
-            input_addresses=["addr_in1"],
-            input_values=[100000],
-            output_addresses=["addr_known_1", "addr_brand_new_change"],
-            output_values=[30000, 69000],
-        )
-        match, change_addr = first_time_recipient(tx_ftr, history)
-        self.assertEqual(match, 1)
-        self.assertEqual(change_addr, "addr_brand_new_change")
-
-    def test_algorithm_4_dsu_clustering(self):
-        """Verifies Union-Find clustering with path compression."""
-        ds = DisjointSet()
-        ds.union("addr_A", "addr_B")
-        ds.union("addr_B", "addr_C")
-        self.assertEqual(ds.find_root("addr_A"), ds.find_root("addr_C"))
-        ds.add("addr_D")
-        self.assertNotEqual(ds.find_root("addr_A"), ds.find_root("addr_D"))
-
-    def test_sweep_and_wash_trading_predicates(self):
-        """Verifies sweep consolidation and circular wash trading predicates."""
-        tx_sweep = Transaction(
-            id=4, type="synthetic", timestamp="ts-4", parents=[],
-            input_addresses=["addr_1", "addr_2", "addr_3"],
-            input_values=[1000, 2000, 3000],
-            output_addresses=["addr_single_target"],
-            output_values=[5900],
-        )
-        self.assertTrue(is_sweep(tx_sweep))
-
-        # Wash trading test
-        ds = DisjointSet()
-        ds.union("addr_sender", "addr_out1")
-        ds.union("addr_sender", "addr_out2")
-        tx_wash = Transaction(
-            id=5, type="synthetic", timestamp="ts-5", parents=[],
-            input_addresses=["addr_sender"],
-            input_values=[10000],
-            output_addresses=["addr_out1", "addr_out2"],
-            output_values=[4000, 5800],
-        )
-        self.assertTrue(is_wash_trading(tx_wash, ds))
 
 
 class TestModelsAndExplainability(unittest.TestCase):
@@ -279,24 +198,6 @@ class TestDirectedGraphAndLossValidation(unittest.TestCase):
         targets_mixed = torch.tensor([1, 0, -1, 1, 0, -1, 1, 0, -1, 0], dtype=torch.long)
         loss_mixed = criterion(logits, targets_mixed)
         self.assertGreater(loss_mixed.item(), 0.0)
-
-    def test_derive_btc_parents_uncapped(self):
-        """Verifies that _derive_btc_parents supports uncapped parent ancestry for multi-input transactions."""
-        tx1 = Transaction(id=1, type="t", timestamp="1", parents=[], input_addresses=["a0"], input_values=[100], output_addresses=["a1"], output_values=[90])
-        tx2 = Transaction(id=2, type="t", timestamp="2", parents=[], input_addresses=["b0"], input_values=[100], output_addresses=["b1"], output_values=[90])
-        tx3 = Transaction(id=3, type="t", timestamp="3", parents=[], input_addresses=["c0"], input_values=[100], output_addresses=["c1"], output_values=[90])
-        # tx4 consumes a1, b1, c1 (3 inputs from 3 distinct earlier transactions)
-        tx4 = Transaction(id=4, type="t", timestamp="4", parents=[], input_addresses=["a1", "b1", "c1"], input_values=[90, 90, 90], output_addresses=["d1"], output_values=[260])
-
-        txs = [tx1, tx2, tx3, tx4]
-        # With max_parents=None: all 3 parents should be detected
-        _derive_btc_parents(txs, max_parents=None)
-        self.assertEqual(len(tx4.parents), 3)
-        self.assertEqual(set(tx4.parents), {1, 2, 3})
-
-        # With max_parents=2: capped at 2
-        _derive_btc_parents(txs, max_parents=2)
-        self.assertEqual(len(tx4.parents), 2)
 
 
 if __name__ == "__main__":

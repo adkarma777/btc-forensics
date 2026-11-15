@@ -26,23 +26,24 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from src.baselines import set_seed
-from src.data_loader import load_elliptic_dataset
-from src.evaluate import calculate_forensic_metrics, find_optimal_threshold
-from src.explain import (
+from mode_a_elliptic.baselines import set_seed
+from mode_a_elliptic.data_loader import load_elliptic_dataset
+from shared.evaluate import calculate_forensic_metrics, find_optimal_threshold
+from mode_a_elliptic.explain import (
     explain_transaction_features,
     explain_integrated_gradients,
     explain_transaction_subgraph,
     verify_explanation_by_perturbation,
     generate_forensic_case_report,
 )
-from src.graph_builder import (
+from mode_a_elliptic.graph_builder import filter_temporal_edges
+from shared.graph_builder import (
     build_directed_sparse_laplacians,
     build_sparse_normalized_laplacian,
-    filter_temporal_edges,
 )
-from src.models import DirectedHybridGCN, FocalLoss, HybridGCN, SparseGCN
-from src.temporal_split import create_temporal_splits
+from mode_a_elliptic.models import DirectedHybridGCN, HybridGCN
+from shared.models import FocalLoss, SparseGCN
+from mode_a_elliptic.temporal_split import create_temporal_splits
 
 
 def run_deep_verification():

@@ -23,9 +23,12 @@ if root_dir not in sys.path:
 
 import numpy as np
 
-from tangle_heuristic_mapper import (
-    DisjointSet, HeuristicResult, Transaction,
-    cluster_and_analyze, detect_wash_trading_pass,
+from mode_b_bitcoin.tangle_heuristic_mapper import (
+    DisjointSet,
+    HeuristicResult,
+    Transaction,
+    cluster_and_analyze,
+    detect_wash_trading_pass,
     load_transactions_csv,
 )
 

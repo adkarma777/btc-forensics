@@ -23,15 +23,16 @@ if root_dir not in sys.path:
 import numpy as np
 import torch
 
-from src.explain import (
+from mode_a_elliptic.explain import (
     explain_integrated_gradients,
     explain_transaction_features,
     explain_transaction_subgraph,
     generate_forensic_case_report,
     verify_explanation_by_perturbation,
 )
-from src.graph_builder import build_directed_sparse_laplacians, build_sparse_normalized_laplacian
-from src.models import DirectedHybridGCN, HybridGCN, SparseGCN
+from shared.graph_builder import build_directed_sparse_laplacians, build_sparse_normalized_laplacian
+from mode_a_elliptic.models import DirectedHybridGCN, HybridGCN
+from shared.models import SparseGCN
 
 
 class TestExplainabilitySuite(unittest.TestCase):

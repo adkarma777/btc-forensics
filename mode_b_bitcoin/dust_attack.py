@@ -39,7 +39,7 @@ import statistics
 from typing import TYPE_CHECKING, Dict, List, Tuple
 
 if TYPE_CHECKING:
-    from tangle_heuristic_mapper import Transaction
+    from mode_b_bitcoin.tangle_heuristic_mapper import Transaction
 
 
 # ── Tunable parameters ───────────────────────────────────────────────────────

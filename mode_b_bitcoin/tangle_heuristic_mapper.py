@@ -27,7 +27,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set, Tuple
 
-from dust_attack import detect_dust_attacks
+from mode_b_bitcoin.dust_attack import detect_dust_attacks
 
 LARGE_VALUE_THRESHOLD = 0.85   # paper threshold t for Algorithm 2
 

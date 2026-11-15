@@ -12,13 +12,17 @@ import argparse
 import json
 import os
 
-from tangle_heuristic_mapper import (
-    load_transactions_csv, cluster_and_analyze,
-    detect_wash_trading_pass, write_results_json,
+from mode_b_bitcoin.tangle_heuristic_mapper import (
+    load_transactions_csv,
+    cluster_and_analyze,
+    detect_wash_trading_pass,
+    write_results_json,
 )
-from tangle_renderer import build_html
-from hybrid_feature_extractor import (
-    extract_hybrid_dataset, export_features_csv, export_graph_npz,
+from mode_b_bitcoin.tangle_renderer import build_html
+from mode_b_bitcoin.hybrid_feature_extractor import (
+    extract_hybrid_dataset,
+    export_features_csv,
+    export_graph_npz,
 )
 
 DEFAULT_INPUT        = "btc_transactions.csv"

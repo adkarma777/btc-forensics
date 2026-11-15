@@ -36,30 +36,29 @@ import torch.nn.functional as F
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 
-from src.config import AppConfig
-from src.data_loader import EllipticDataset, load_elliptic_dataset
-from src.evaluate import calculate_forensic_metrics, find_optimal_threshold
-from src.graph_builder import build_directed_sparse_laplacians, build_sparse_normalized_laplacian, filter_temporal_edges
-from src.models import (
+from mode_a_elliptic.config import AppConfig
+from mode_a_elliptic.data_loader import EllipticDataset, load_elliptic_dataset
+from shared.evaluate import calculate_forensic_metrics, find_optimal_threshold
+from shared.seeding import set_seed
+from mode_a_elliptic.graph_builder import filter_temporal_edges
+from shared.graph_builder import build_directed_sparse_laplacians, build_sparse_normalized_laplacian
+from mode_a_elliptic.models import (
     DirectedHybridGCN,
+    HybridGCN,
+)
+from shared.models import (
     DirectedSparseGCN,
     FocalLoss,
-    HybridGCN,
     SparseGCN,
     TabularMLP,
     create_loss_function,
 )
-from src.temporal_split import TemporalSplits, create_temporal_splits
+from mode_a_elliptic.temporal_split import TemporalSplits, create_temporal_splits
 
 logger = logging.getLogger(__name__)
 
 
-def set_seed(seed: int) -> None:
-    torch.manual_seed(seed)
-    np.random.seed(seed)
-    random.seed(seed)
-    if torch.cuda.is_available():
-        torch.cuda.manual_seed_all(seed)
+# NOTE (migration Phase 2): set_seed moved verbatim to shared/seeding.py (imported above).
 
 
 # ── Baseline 1: Logistic Regression ──────────────────────────────────────────

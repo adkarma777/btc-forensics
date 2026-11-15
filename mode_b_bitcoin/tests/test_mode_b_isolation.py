@@ -21,9 +21,9 @@ if root_dir not in sys.path:
 
 import numpy as np
 
-from hybrid_feature_extractor import extract_hybrid_dataset
-from tangle_heuristic_mapper import cluster_and_analyze, detect_wash_trading_pass, load_transactions_csv
-from train_hybrid_gnn import train_from_npz
+from mode_b_bitcoin.hybrid_feature_extractor import extract_hybrid_dataset
+from mode_b_bitcoin.tangle_heuristic_mapper import cluster_and_analyze, detect_wash_trading_pass, load_transactions_csv
+from mode_b_bitcoin.experimental.train_npz import train_from_npz
 
 
 class TestModeBIsolation(unittest.TestCase):

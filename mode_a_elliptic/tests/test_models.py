@@ -24,12 +24,14 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from src.graph_builder import build_directed_sparse_laplacians, build_sparse_normalized_laplacian
-from src.models import (
+from shared.graph_builder import build_directed_sparse_laplacians, build_sparse_normalized_laplacian
+from mode_a_elliptic.models import (
     DirectedHybridGCN,
+    HybridGCN,
+)
+from shared.models import (
     DirectedSparseGCN,
     FocalLoss,
-    HybridGCN,
     SparseGCN,
     TabularMLP,
     create_loss_function,

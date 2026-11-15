@@ -30,16 +30,16 @@ if root_dir not in sys.path:
 import numpy as np
 import torch
 
-from src.baselines import (
+from mode_a_elliptic.baselines import (
     set_seed,
     train_eval_directed_sparse_gcn,
     train_eval_random_forest,
     train_eval_sparse_gcn,
     train_eval_tabular_mlp,
 )
-from src.config import AppConfig
-from src.data_loader import EllipticDataset, load_elliptic_dataset
-from src.temporal_split import TemporalSplits, create_temporal_splits
+from mode_a_elliptic.config import AppConfig
+from mode_a_elliptic.data_loader import EllipticDataset, load_elliptic_dataset
+from mode_a_elliptic.temporal_split import TemporalSplits, create_temporal_splits
 
 logger = logging.getLogger(__name__)
 
