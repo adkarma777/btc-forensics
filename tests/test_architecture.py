@@ -7,6 +7,7 @@ Rules:
   * mode_a_elliptic/ may import shared/ (and third-party/stdlib), never mode_b_bitcoin/.
   * mode_b_bitcoin/  may import shared/ (and third-party/stdlib), never mode_a_elliptic/.
   * shared/          never imports either mode.
+  * app/             statically imports neither mode (it dispatches via runpy at run time).
   * No package module imports legacy paths (src.*, root-level shims, train_hybrid_gnn,
     scripts, tests, dev_investigation, archive). Those exist only for backward compatibility.
   * Mode A contains no raw-UTXO concepts; Mode B references no Elliptic data files.
@@ -22,11 +23,12 @@ import pathlib
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-PACKAGES = ("mode_a_elliptic", "mode_b_bitcoin", "shared")
+PACKAGES = ("mode_a_elliptic", "mode_b_bitcoin", "shared", "app")
 FORBIDDEN = {
     "mode_a_elliptic": {"mode_b_bitcoin"},
     "mode_b_bitcoin": {"mode_a_elliptic"},
     "shared": {"mode_a_elliptic", "mode_b_bitcoin"},
+    "app": {"mode_a_elliptic", "mode_b_bitcoin"},  # Phase 4: app dispatches via runpy at run time only
 }
 LEGACY = {
     "src", "tangle_heuristic_mapper", "dust_attack", "tangle_renderer", "hybrid_feature_extractor",

@@ -140,3 +140,29 @@ def train_from_npz(
 
     logger.info(f"Saved Mode B evaluation outputs to:\n  {out_json}\n  {out_latex}\n  {out_preds}")
     return summary
+
+
+def main(argv=None) -> Dict[str, Any]:
+    """EXPERIMENTAL Mode B CLI (migration Phase 4): the single-mode equivalent of
+    `python train_hybrid_gnn.py --npz <file>`. Defaults are the outputs/mode_b/ paths the legacy
+    CLI substitutes when no explicit --latex/--json/--preds is given. Not validated (RB-05)."""
+    import argparse
+
+    from shared.reporting import print_results_summary
+
+    parser = argparse.ArgumentParser(description="EXPERIMENTAL Mode B: GNN on the 29-D heuristic graph tensor (not validated; RB-05).")
+    parser.add_argument("--npz", required=True, help="NPZ produced by the Mode B pipeline (e.g. outputs/mode_b/hybrid_graph.npz)")
+    parser.add_argument("--epochs", type=int, default=100, help="Training epochs")
+    parser.add_argument("--lr", type=float, default=0.005, help="Learning rate")
+    parser.add_argument("--latex", default="outputs/mode_b/mode_b_thesis_results_table.tex", help="Output LaTeX table")
+    parser.add_argument("--json", default="outputs/mode_b/mode_b_ablation_results.json", help="Output JSON results")
+    parser.add_argument("--preds", default="outputs/mode_b/mode_b_predictions.json", help="Output predictions JSON")
+    args = parser.parse_args(argv)
+    summary = train_from_npz(args.npz, epochs=args.epochs, lr=args.lr,
+                             out_latex=args.latex, out_json=args.json, out_preds=args.preds)
+    print_results_summary(summary)
+    return summary
+
+
+if __name__ == "__main__":
+    main()
