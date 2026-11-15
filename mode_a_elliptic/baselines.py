@@ -376,12 +376,22 @@ def train_eval_hybrid_gcn(
 
     model.eval()
     with torch.no_grad():
-        all_logits = model(x_tensor, test_adj)
-        val_probs = F.softmax(all_logits[val_idx], dim=-1)[:, 1].numpy()
+        # RB-18 fix (Milestone M1): causal inference. The threshold is calibrated on validation
+        # predictions computed with the graph available up to the end of validation (val_adj),
+        # as train_eval_sparse_gcn already does. Each exported probability uses the graph of its
+        # node's own period. (Previously everything used test_adj, so train/val predictions and the
+        # threshold could see test-period neighbours. On Elliptic, whose edges are all intra-timestep,
+        # this is numerically identical; it mattered only for graphs with cross-period edges.)
+        train_probs_all = F.softmax(model(x_tensor, train_adj), dim=-1)[:, 1].numpy()
+        val_probs_all = F.softmax(model(x_tensor, val_adj), dim=-1)[:, 1].numpy()
+        test_probs_all = F.softmax(model(x_tensor, test_adj), dim=-1)[:, 1].numpy()
+
+        val_probs = val_probs_all[val_idx.numpy()]
         opt_thresh, _ = find_optimal_threshold(dataset.labels[splits.val_mask], val_probs)
 
-        test_probs = F.softmax(all_logits[test_idx], dim=-1)[:, 1].numpy()
-        all_probs = F.softmax(all_logits, dim=-1)[:, 1].numpy()
+        test_probs = test_probs_all[test_idx.numpy()]
+        all_probs = np.where(splits.train_node_mask, train_probs_all,
+                             np.where(splits.val_node_mask, val_probs_all, test_probs_all))
 
     metrics = calculate_forensic_metrics(dataset.labels[splits.test_mask], test_probs, threshold=opt_thresh)
     metrics["model"] = model_name
@@ -476,12 +486,17 @@ def train_eval_directed_hybrid_gcn(
 
     model.eval()
     with torch.no_grad():
-        all_logits = model(x_tensor, test_in, test_out)
-        val_probs = F.softmax(all_logits[val_idx], dim=-1)[:, 1].numpy()
+        # RB-18 fix (Milestone M1): causal inference, as in train_eval_hybrid_gcn above.
+        train_probs_all = F.softmax(model(x_tensor, train_in, train_out), dim=-1)[:, 1].numpy()
+        val_probs_all = F.softmax(model(x_tensor, val_in, val_out), dim=-1)[:, 1].numpy()
+        test_probs_all = F.softmax(model(x_tensor, test_in, test_out), dim=-1)[:, 1].numpy()
+
+        val_probs = val_probs_all[val_idx.numpy()]
         opt_thresh, _ = find_optimal_threshold(dataset.labels[splits.val_mask], val_probs)
 
-        test_probs = F.softmax(all_logits[test_idx], dim=-1)[:, 1].numpy()
-        all_probs = F.softmax(all_logits, dim=-1)[:, 1].numpy()
+        test_probs = test_probs_all[test_idx.numpy()]
+        all_probs = np.where(splits.train_node_mask, train_probs_all,
+                             np.where(splits.val_node_mask, val_probs_all, test_probs_all))
 
     metrics = calculate_forensic_metrics(dataset.labels[splits.test_mask], test_probs, threshold=opt_thresh)
     metrics["model"] = model_name

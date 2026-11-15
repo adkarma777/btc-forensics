@@ -44,6 +44,9 @@ MODES: Dict[str, Dict[str, object]] = {
             "train": Command("mode_a_elliptic.train",
                              "Multi-seed benchmark: LR, RF, MLP, SparseGCN, HybridGCN, DirectedHybridGCN "
                              "(TRAINS MODELS; long-running)."),
+            "experiment-grid": Command("mode_a_elliptic.experiment_grid",
+                                       "Milestone M1: feature-matched multi-seed benchmark with provenance -> "
+                                       "outputs/mode_a/runs/<run_id>/ (TRAINS MODELS; long-running)."),
             "integrate": Command("mode_a_elliptic.elliptic_integration",
                                  "Elliptic benchmark with transaction-level predictions and explanations (TRAINS MODELS)."),
             "ablate": Command("mode_a_elliptic.ablations",
