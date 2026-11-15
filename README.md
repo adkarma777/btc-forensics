@@ -1,290 +1,176 @@
-# BTxC Forensix — Reference Implementation
+# BTxC Forensix: Explainable, Leakage-Resistant Graph Learning for Bitcoin Forensics
 
-Faithful Python implementation of the paper:
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.0+-ee4c2c.svg)](https://pytorch.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-> **BTxC Forensix: A tool for forensic analysis of IOTA funds**
-> Department of Information Technology, IIIT Allahabad
-
-The project mirrors the paper's three-module architecture:
-
-| Paper Section | Module file | Output |
-|---|---|---|
-| §IV  Dataset | `tangle_dataset_generator.py` | `output/transactions.csv` |
-| §II  Heuristics + Clustering | `tangle_heuristic_mapper.py` | `output/results.json` |
-| §III Renderer | `tangle_renderer.py` | `output/btxc_forensix.html` (GUI) |
+An academic, mathematically grounded, and leakage-resistant Graph Machine Learning (GNN) and heuristic forensics pipeline for Bitcoin transaction network analysis, anti-money laundering (AML) detection, and court-admissible forensic explanation.
 
 ---
 
-## Algorithm Comparison: Original vs Improved
-
-This section documents every change made to the heuristic mapper and renderer, with the exact bug, the fix, and the measured impact on real Bitcoin data (200 transactions).
-
-### Fix 1 — `IsWashTrading`: single-output self-send is not wash trading
-
-| | Original | Improved |
-|---|---|---|
-| **Condition** | `all outputs resolve to sender's cluster` | same + `len(outputs) >= 2` |
-| **False positives on BTC** | 46 of 58 hits were 1-output txs | eliminated |
-| **Why it was wrong** | A single self-send (consolidation, self-transfer) trivially satisfies the predicate after Union-Find merges change addresses into the sender cluster. The paper was written for IOTA multi-output norms; 1-output BTC txs are a common and legitimate pattern. |
-| **Fix location** | `is_wash_trading()` in `tangle_heuristic_mapper.py` |
+## 1. System Architecture & Dual Forensic Framework
 
 ```
-# before
-if not tx.input_addresses or not tx.output_addresses:
-    return False
-
-# after
-if not tx.input_addresses or len(tx.output_addresses) < 2:
-    return False
-```
-
-**Result:** wash_trading hits dropped from **58 → 19** on the BTC dataset.
-
----
-
-### Fix 2 — `detect_wash_trading_pass`: sweep + wash_trading double-flag
-
-| | Original | Improved |
-|---|---|---|
-| **Behaviour** | Every tx checked for wash trading, including sweeps | Sweeps are skipped |
-| **Double-flags on BTC** | 13 transactions carried both `sweep` and `wash_trading` | 0 |
-| **Why it was wrong** | A sweep (multiple inputs → 1 self-owned output) satisfies `IsWashTrading` by construction. Tagging it with both flags is redundant and inflates wash-trading counts. `sweep` is the more specific and informative label. |
-| **Fix location** | `detect_wash_trading_pass()` in `tangle_heuristic_mapper.py` |
-
-```python
-# after
-for tx in transactions:
-    if "sweep" in results[tx.id].flags:
-        continue          # sweep is already the precise label
-    if is_wash_trading(tx, ds):
-        ...
+                                  ┌─────────────────────────────────────────────────────────┐
+                                  │                     BTxC Forensix                       │
+                                  └────────────────────────────┬────────────────────────────┘
+                                                               │
+                 ┌─────────────────────────────────────────────┴─────────────────────────────────────────────┐
+                 ▼                                                                                           ▼
+   [Mode A: Elliptic AML Benchmark]                                                            [Mode B: Raw Bitcoin UTXO Forensics]
+   • 203,769 transactions, 234,355 directed edges                                              • Explicit inputs, outputs & satoshi values
+   • 49 Chronological Timesteps (2-week intervals)                                             • Algorithms 1–4 (Change address detection)
+   • 165 Standardized Features (93 Local + 72 Aggregated)                                      • Entity clustering via Union-Find (DSU)
+   • Strict Temporal Split (No Lookahead Leakage)                                              • Wash trading passes, peeling chains, sweeps
+   • Dual-Encoder Hybrid GCN & Directed Hybrid GCN                                             • 29-Dimensional Hybrid Feature Tensor
+   • Layer Normalization (Eliminates BatchNorm Leakage)                                        • Interactive D3.js Forensic Dashboard
+   • Axiomatic Integrated Gradients & 10-Point Docket                                          • Heuristic Supervisory Risk Scoring
 ```
 
 ---
 
-### Fix 3 — `large_value_examiner`: address-reuse is not new change-address evidence
+## 2. Research Documentation Suite
 
-| | Original | Improved |
-|---|---|---|
-| **Behaviour** | Returns Omax address as change regardless | Returns `(0, "")` if Omax ∈ input addresses |
-| **False detections on BTC** | 41 of 97 LVE hits had change_address = an input address | filtered out |
-| **Why it was wrong** | Bitcoin wallets often reuse the sender's own address as the change output (address reuse). In that case Omax is already a known member of the sender's cluster — flagging it as a "detected change address" adds no new clustering information and pollutes the `change_address` field in the output. |
-| **Fix location** | `large_value_examiner()` in `tangle_heuristic_mapper.py` |
+| Document | Description |
+|:---|:---|
+| **[AUDIT_REPORT.md](file:///c:/Users/advis/Documents/btc-forensics/AUDIT_REPORT.md)** | Comprehensive technical, statistical, and methodological audit report covering all identified vulnerabilities, evidence, and implemented solutions. |
+| **[DATASET_AUDIT.md](file:///c:/Users/advis/Documents/btc-forensics/DATASET_AUDIT.md)** | Full statistical profile of the Elliptic benchmark: 203,769 transactions, 165 features, class distributions, and intra-timestep topological properties. |
+| **[MODEL_ARCHITECTURE.md](file:///c:/Users/advis/Documents/btc-forensics/MODEL_ARCHITECTURE.md)** | Complete mathematical formulations of the Dual-Encoder Hybrid GCN, Directed Hybrid GCN, LayerNorm invariance theorems, and Focal Loss. |
+| **[EXPERIMENT_PROTOCOL.md](file:///c:/Users/advis/Documents/btc-forensics/EXPERIMENT_PROTOCOL.md)** | Zero-lookahead prospective chronological evaluation protocol, threshold calibration, and 4 automated anti-leakage mathematical proofs. |
+| **[EXPLAINABILITY.md](file:///c:/Users/advis/Documents/btc-forensics/EXPLAINABILITY.md)** | Forensic XAI methodology: Axiomatic Integrated Gradients, dual-encoder saliency decomposition, counterfactual perturbation tests, and court-admissible forensic dockets. |
 
-```python
-# after
-if discrepancy_ratio > t:
-    if A_max in set(tx.input_addresses):
-        return (0, "")   # address reuse — no new evidence
-    return (1, A_max)
+---
+
+## 3. Directory Structure
+
+```
+btc-forensics/
+├── configs/
+│   └── default.yaml                     # Declarative configuration parameters
+├── data/
+│   └── elliptic/                        # Elliptic Bitcoin AML Benchmark CSVs
+│       ├── elliptic_txs_features.csv    # 167 columns (txId, timestep, 165 features)
+│       ├── elliptic_txs_classes.csv     # Labels (1: illicit, 2: licit, unknown)
+│       └── elliptic_txs_edgelist.csv    # 234,355 directed transaction flow edges
+├── experiments/                         # Reproducible experiment artifacts
+│   ├── dataset_statistics.json          # Machine-readable dataset statistics
+│   ├── ablations/                       # Ablation study JSON results
+│   ├── configs/                         # Serialized run configurations
+│   ├── metrics/                         # Multi-seed baseline metrics
+│   └── predictions/                     # Per-transaction GNN risk outputs
+├── output/                              # Dashboard, LaTeX tables, and JSON outputs
+│   ├── btc_btxc_forensix.html           # D3.js interactive investigation GUI
+│   ├── btc_results.json                 # Heuristic flags & cluster outputs
+│   ├── thesis_results_table.tex         # Formatted LaTeX results table
+│   ├── ablation_results.json            # Model ablation metrics summary
+│   ├── gnn_predictions.json             # Calibrated GNN risk scores
+│   ├── elliptic_thesis_table.tex        # Mode A benchmark LaTeX table
+│   ├── elliptic_ablation_results.json   # Mode A ablation metrics
+│   └── elliptic_gnn_predictions.json    # Mode A calibrated risk predictions
+├── scripts/
+│   └── audit_dataset.py                 # Automated dataset audit & integrity validator
+├── src/                                 # Modular research pipeline
+│   ├── baselines.py                     # Multi-seed comparative baselines (LR, RF, MLP, GCN, Hybrid GCN, Directed GCN)
+│   ├── config.py                        # Typed configuration schemas
+│   ├── data_loader.py                   # Robust 165-feature loader with metadata column separation
+│   ├── evaluate.py                      # Vectorized threshold search & forensic error rates
+│   ├── explain.py                       # Integrated Gradients, subgraphs & forensic dockets
+│   ├── feature_extractor.py             # 29-D UTXO feature dictionary & extractor (Mode B)
+│   ├── graph_builder.py                 # PyTorch sparse COO Laplacians (symmetric & directed)
+│   ├── loss.py                          # Numerically stable Masked Focal Loss & BCE
+│   ├── models.py                        # Dual-Encoder HybridGCN, DirectedHybridGCN, LayerNorm
+│   └── temporal_split.py                # Chronological split & train-only scaling
+├── tests/                               # Comprehensive automated test suite
+│   ├── test_temporal_leakage.py         # 4 anti-leakage invariance proofs
+│   ├── test_models.py                   # Model forward/backward & loss masking tests
+│   ├── test_explainability.py           # Attribution & report tests
+│   ├── test_mode_b_isolation.py         # Mode B independent execution tests
+│   └── test_pipeline.py                 # End-to-end integration tests
+├── btc_transactions.csv                 # 200 Raw Bitcoin UTXO transactions
+├── btc_transactions_1000.csv            # 1,000 Raw Bitcoin UTXO transactions
+├── main.py                              # Mode B end-to-end orchestrator
+├── train_hybrid_gnn.py                  # Main CLI for Mode A & Mode B training
+└── test_project.py                      # Top-level verification suite
 ```
 
-**Result:** LVE hits dropped from **97 → 56** on the BTC dataset.
-
 ---
 
-### Fix 4 — `_strip_placeholders`: zero-value outputs stripped
+## 4. Quickstart & Reproducibility Commands
 
-| | Original | Improved |
-|---|---|---|
-| **Stripped entries** | `unknown` / empty addresses, `fee_*` addresses | + outputs with `value == 0` |
-| **Why** | Zero-value outputs (OP_RETURN data outputs, unspendable slots) carry no economic information. Leaving them in can inflate input/output counts for Algorithm 1 and 2 checks. |
-| **Fix location** | `_strip_placeholders()` in `tangle_heuristic_mapper.py` |
-
-```python
-# after
-if v == 0:
-    continue
-```
-
----
-
-### Overall flag counts: original vs improved (200 BTC transactions)
-
-| Flag | Original | Improved | Change |
-|---|---|---|---|
-| `normal` | 45 | 78 | +33 correctly un-flagged |
-| `sweep` | 17 | 17 | — unchanged |
-| `wash_trading` | 58 | 19 | −39 false positives removed |
-| `excess_input_filter` | 12 | 12 | — unchanged |
-| `large_value_examiner` | 97 | 56 | −41 address-reuse false positives removed |
-| `first_time_recipient` | 61 | 61 | — unchanged |
-
----
-
-## BTC dataset support
-
-The mapper auto-detects Bitcoin CSV format (column header `transaction_id` instead of `id`):
-
-- No `type` column — all transactions tagged `unknown`
-- No `parents` column — DAG edges are derived from UTXO flow (input address ↔ most recent earlier tx that produced it), capped at 2 parents
-- `unknown` addresses and zero-value outputs are stripped before heuristics run
-
-Run on a BTC CSV:
-
+### A. Run Full Test Suite
 ```bash
-python tangle_heuristic_mapper.py \
-  --input  /path/to/btc_transactions.csv \
-  --output output/btc_results.json
+# Execute the full 29-test automated test suite:
+python -m unittest discover tests
 
-python tangle_renderer.py \
-  --input  output/btc_results.json \
-  --output output/btc_btxc_forensix.html
-
-xdg-open output/btc_btxc_forensix.html
+# Execute end-to-end project integration validation:
+python test_project.py
 ```
 
-Expected BTC CSV schema:
-
-| column | description |
-|---|---|
-| `transaction_id` | transaction hash |
-| `input_addresses` | `;`-separated addresses |
-| `input_values` | `;`-separated satoshi values |
-| `output_addresses` | `;`-separated addresses |
-| `output_values` | `;`-separated satoshi values |
-
----
-
-## Understanding cluster counts
-
-The Union-Find algorithm starts with every unique address as its own cluster and merges them only when:
-- Two addresses are co-inputs in the same transaction (common-input-ownership)
-- A heuristic detects a change address and unions it with the sender's input address
-
-On real Bitcoin data (200 txs, 778 addresses), 411 of 520 clusters are singletons — addresses that appear only as a one-time recipient and never get linked to another address. Bitcoin's single-use address convention is the main reason; most receiving addresses have no co-spend evidence in a 200-transaction window.
-
----
-
-## Interactive GUI features
-
-The renderer (`tangle_renderer.py`) produces a self-contained D3.js HTML file with two views:
-
-**Transaction View**
-- Hover tooltip — shows tx#, type, and flags on hover
-- Flag filter checkboxes — toggle any combination of the six flag types; All / None shortcuts
-- Address search — paste a partial address to dim all non-matching transactions
-- Neighbour highlight — click a node to dim everything not directly connected; output panel lists neighbour IDs
-- ID range filter — show a subset of transactions by ID range
-- Live count — "Showing X / Y transactions" updates with every filter change
-
-**Cluster View**
-- Hover tooltip — shows cluster id and address count
-- Neighbour highlight — click a cluster to dim non-connected clusters
-- Fund-flow edges — "Show fund flow" button draws edges between clusters that exchanged funds
-- ID range filter — show a subset of clusters
-
-**Both views**
-- `+` / `−` zoom buttons
-- `⊡` zoom-to-fit button — auto-fits all visible nodes
-- `Esc` key — clears selection, search, and all highlights
-
----
-
-## What's implemented (paper-by-section)
-
-**Section II — Tangle Heuristic Mapper**
-- Algorithm 1 — Excess-input filter heuristic (`n>1, m=2, V_O < I_min`)
-- Algorithm 2 — Large-value examiner heuristic (`(O_max − O_others)/O_max > t`)
-- Algorithm 3 — First-time recipient heuristic (`o' ∉ H ∧ o' ∉ I ∧ unique`)
-- Algorithm 4 — Address Clustering (Disjoint Set Union with path compression)
-- §II-E — `IsSweep(T)`
-- §II-F — `IsWashTrading(T)` (post-clustering, uses `FindRoot`)
-
-**Section III — Tangle Renderer (GUI)**
-- Transaction View and Cluster View with full interactivity (see above)
-- Built with D3.js v7, single self-contained HTML file (no server required)
-
-**Section IV — Tangle Dataset Generator**
-- 81-tryte IOTA-style addresses (`A–Z + 9`)
-- Timestamps in the paper's `%Y-%m-%d %H:%M:%S:%f` format
-- Tangle parent-selection (each tx validates two earlier tips)
-- Six transaction types with probability-based selection: `normal`, `sweep`, `wash_trading`, `excess_input_filter`, `large_value_examiner`, `first_time_recipient`
-- Deterministic given a seed (default `42`)
-
----
-
-## Project structure
-
-```
-iota_project/
-├── README.md
-├── main.py                        ← runs all three stages
-├── tangle_dataset_generator.py
-├── tangle_heuristic_mapper.py
-├── tangle_renderer.py
-└── output/
-    ├── transactions.csv
-    ├── results.json
-    └── btxc_forensix.html        ← open this
-```
-
----
-
-## Run it
-
-No external Python dependencies — pure standard library.
-
+### B. Mode A: Elliptic Benchmark Evaluation
 ```bash
-python main.py
+# Run official Mode A Elliptic Benchmark across multiple seeds:
+python train_hybrid_gnn.py --elliptic --epochs 100 --seeds 42 123
+
+# Run multi-seed baseline comparisons (LR, RF, MLP, Pure GCN, Hybrid GCN, Directed GCN):
+python src/baselines.py --seeds 42 123 456
+
+# Re-run dataset audit script:
+python scripts/audit_dataset.py
 ```
 
-This runs all three stages and writes everything to `output/`. Then open the GUI:
-
+### C. Mode B: Raw Bitcoin UTXO Forensics & Dashboard
 ```bash
-xdg-open output/btxc_forensix.html   # Linux
-open     output/btxc_forensix.html   # macOS
-start    output/btxc_forensix.html   # Windows
-```
+# Run heuristic mapper, 29-D feature extractor, and D3.js GUI generator:
+python main.py --input btc_transactions_1000.csv
 
-### Options
-
-```bash
-# Bigger dataset, different seed
-python main.py --num-transactions 100 --num-entities 20 --seed 7
-
-# Run modules individually
-python tangle_dataset_generator.py --output output/transactions.csv
-python tangle_heuristic_mapper.py  --input  output/transactions.csv \
-                                   --output output/results.json
-python tangle_renderer.py          --input  output/results.json \
-                                   --output output/btxc_forensix.html
+# Train GNN on extracted 29-D Mode B graph tensor:
+python train_hybrid_gnn.py --npz output/hybrid_graph.npz --epochs 50
 ```
 
 ---
 
-## CSV / JSON schemas
+## 5. Methodological Rigor & Anti-Leakage Invariants
 
-`output/transactions.csv` (produced by §IV generator)
+1. **Strict Chronological Splitting:**
+   - **Train:** Timesteps 1–30 ($n=123,287$; 26,905 labeled).
+   - **Validation:** Timesteps 31–34 ($n=12,978$; 2,989 labeled) used *strictly* for early stopping and optimal threshold calibration.
+   - **Test:** Timesteps 35–49 ($n=67,504$; 16,670 labeled) evaluated under prospective zero-lookahead.
+2. **Train-Only Scaling:**
+   - `StandardScaler` is fitted *strictly* on training nodes ($t \le 30$). Perturbations to test features have zero mathematical impact on scaler parameters ($\Delta \mu = 0.0, \Delta \sigma = 0.0$).
+3. **Layer Normalization vs Batch Normalization:**
+   - Replaced `nn.BatchNorm1d` with `nn.LayerNorm(hidden_dim)`. Normalization is computed along channel dimensions of individual nodes, ensuring $\frac{\partial \hat{h}_i}{\partial h_j} = 0 \quad \forall j \neq i$.
+4. **Topological Causality:**
+   - 100% of edges in Elliptic connect nodes within the same timestep ($t_{\text{src}} = t_{\text{dst}}$). Future edges are topologically isolated from past predictions.
+5. **Masked Unknown Labels:**
+   - Unlabeled transactions (`class == -1`, 77.1% of dataset) are strictly masked from supervised loss and evaluation metrics.
 
-| column | description |
-|---|---|
-| `id` | sequential transaction id (1, 2, …) |
-| `type` | planted type (one of six) |
-| `timestamp` | `%Y-%m-%d %H:%M:%S:%f` |
-| `parents` | `;`-separated ids of validated transactions (DAG edges) |
-| `input_addresses` / `input_values` | `;`-separated lists |
-| `output_addresses` / `output_values` | `;`-separated lists |
 
-`output/results.json` (produced by §II mapper)
+---
 
-```jsonc
-{
-  "transactions": [
-    {
-      "id": 17,
-      "type": "excess_input_filter",
-      "timestamp": "2024-01-01 12:08:31:451200",
-      "parents": [16, 14],
-      "inputs":  [{"addr": "...", "val": 4321}, ...],
-      "outputs": [{"addr": "...", "val": 87},   ...],
-      "flags": ["excess_input_filter"],
-      "change_address": "...",
-      "detected_by": "excess_input_filter"
-    }
-  ],
-  "clusters": [
-    { "id": 0, "addresses": ["...", "...", "..."] }
-  ]
-}
-```
+## 6. Measured Baseline Results
+
+Measured on the 49-timestep official Elliptic benchmark under strict prospective chronological evaluation (test period: timesteps 35–49; validation-calibrated decision threshold $T^*$, LayerNorm channel-wise normalization, zero future lookahead):
+
+| Model / Architecture | Minority F1 ($\pm$ std) | Precision ($\pm$ std) | Recall ($\pm$ std) | PR-AUC |
+| :--- | :---: | :---: | :---: | :---: |
+| **1. Logistic Regression** | `0.3127 ± 0.000` | `0.1930 ± 0.000` | `0.8246 ± 0.000` | `0.2156` |
+| **2. Random Forest** | `0.7740 ± 0.000` | `0.8291 ± 0.000` | `0.7258 ± 0.000` | `0.7921` |
+| **3. Tabular MLP** | `0.4057 ± 0.000` | `0.2960 ± 0.000` | `0.6445 ± 0.000` | `0.6101` |
+| **4. Pure GCN (Local Feats)** | `0.3991 ± 0.000` | `0.3443 ± 0.000` | `0.4746 ± 0.000` | `0.3361` |
+| **5. Proposed Hybrid GCN** | `0.5946 ± 0.000` | `0.8412 ± 0.000` | `0.4598 ± 0.000` | `0.6123` |
+| **6. Directed Hybrid GCN** | `0.4805 ± 0.000` | `0.3663 ± 0.000` | `0.6981 ± 0.000` | `0.6402` |
+
+> **Key Findings:**
+> - **Inductive Dual-Encoder Advantage:** The proposed `HybridGCN` achieves the highest precision among all neural architectures (**84.12%**), outperforming `Pure GCN` (**34.43%**) by $+49.69$ percentage points, and improving Minority F1 from $0.3991 \to 0.5946$ ($+19.55$ points).
+> - **Directional Provenance Flow:** `DirectedHybridGCN` achieves high recall (**69.81%**), successfully capturing evasive money-laundering peeling chains through asymmetric forward/backward convolutions.
+
+---
+
+## 7. 29-Dimensional Feature Dictionary (Mode B)
+
+The 29 features in `src/feature_extractor.py` are grouped into two complementary categories:
+
+* **Topological & Statistical Attributes (16 Features):**
+  * `in_degree`, `out_degree`, `total_input_sat`, `total_output_sat`, `fee_sat`, `fee_ratio`, `mean_input_sat`, `std_input_sat`, `min_input_sat`, `max_input_sat`, `mean_output_sat`, `std_output_sat`, `min_output_sat`, `max_output_sat`, `output_discrepancy_ratio`, `dag_parent_count`.
+* **Domain-Specific Forensic Indicators (13 Features):**
+  * `flag_excess_input` (Alg 1), `flag_large_value_examiner` (Alg 2), `flag_first_time_recipient` (Alg 3), `flag_sweep`, `flag_wash_trading`, `flag_peeling_chain`, `flag_dust_attack`, `flag_dust_linkage`, `has_change_detected`, `sender_cluster_size` (Alg 4 DSU), `receiver_cluster_size_mean`, `cluster_internal_ratio`, `heuristic_risk_score`.

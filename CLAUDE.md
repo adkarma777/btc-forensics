@@ -1,113 +1,91 @@
 # CLAUDE.md
+**Project:** BTxC Forensix  
+**Research Focus:** Explainable, Leakage-Resistant Graph Learning for Bitcoin Transaction Forensics  
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+---
 
-## What this project does
+## 1. System Overview
 
-BTxC Forensix is a forensic analysis tool for Bitcoin transactions. It applies graph heuristics to detect suspicious patterns — sweep transactions, wash trading, change-address clusters — and renders an interactive D3.js GUI for exploration.
+BTxC Forensix is a dual-subsystem Bitcoin transaction forensics and graph machine learning framework:
 
-The project is a reference implementation of the paper:
-> **BTxC Forensix: A tool for forensic analysis of IOTA funds**, IIIT Allahabad
+- **Mode A (Benchmark Graph ML):** Explores the canonical **Elliptic Bitcoin AML Benchmark** (203,769 transactions, 234,355 directed edges, 49 timesteps). Implements leakage-resistant temporal splitting, Inductive Dual-Encoder GNNs (`HybridGCN`), Directed GNNs (`DirectedHybridGCN`), Layer Normalization, Focal Loss, and axiomatic Integrated Gradients explainability.
+- **Mode B (Raw Bitcoin UTXO Forensics):** Analyzes raw UTXO transactions (`btc_transactions.csv`), applying Algorithms 1–4 for change address detection, Disjoint-Set Union (DSU) entity clustering, wash trading passes, 29-D forensic feature extraction, and D3.js interactive graph rendering.
 
-## Running the project
+---
 
-No external dependencies — pure Python standard library.
+## 2. Core Commands & Workflows
 
+### Running Test Suites
 ```bash
-# Full BTC pipeline (load → analyse → render → open GUI)
-python main.py
+# Run full unit and anti-leakage test suite (29 tests)
+python -m unittest discover tests
 
-# Custom BTC CSV
-python main.py --input /path/to/btc_transactions.csv \
-               --json  output/btc_results.json \
-               --html  output/btc_btxc_forensix.html
-
-# Open the GUI
-xdg-open output/btc_btxc_forensix.html   # Linux
+# Run end-to-end integration and artifact verification
+python test_project.py
 ```
 
-Default BTC input path hardcoded in `main.py`: `/home/anshul/btc_project/data/btc_transactions.csv`
-
-## Running modules individually
-
+### Mode A: Elliptic Benchmark Graph ML
 ```bash
-# Analyse only
-python tangle_heuristic_mapper.py \
-  --input  /path/to/btc_transactions.csv \
-  --output output/btc_results.json
+# Run official Mode A Elliptic Benchmark across multiple seeds:
+python train_hybrid_gnn.py --elliptic --epochs 100 --seeds 42 123
 
-# Render only (needs results JSON)
-python tangle_renderer.py \
-  --input  output/btc_results.json \
-  --output output/btc_btxc_forensix.html
+# Run baseline comparisons:
+python src/baselines.py --seeds 42 123 456
+
+# Audit dataset integrity and generate statistics JSON:
+python scripts/audit_dataset.py
 ```
 
-## Architecture
+### Mode B: Raw Bitcoin UTXO Heuristics & GUI
+```bash
+# Run UTXO heuristics, DSU clustering, and D3.js visualization:
+python main.py --input btc_transactions.csv
 
-### Pipeline flow
-
-```
-btc_transactions.csv
-  └─▶ load_transactions_csv()      — auto-detects BTC vs IOTA format, strips
-  │                                   unknown addrs + zero-value outputs,
-  │                                   derives DAG parents from UTXO flow
-  └─▶ cluster_and_analyze()        — applies Algorithms 1–4, builds Union-Find
-  └─▶ detect_wash_trading_pass()   — post-clustering second pass
-  └─▶ write_results_json()         — writes btc_results.json
-  └─▶ build_html()                 — embeds JSON into self-contained HTML
+# Train GNN on extracted 29-D Mode B graph tensor:
+python train_hybrid_gnn.py --npz output/hybrid_graph.npz --epochs 50
 ```
 
-### Module responsibilities
+---
 
-**`tangle_heuristic_mapper.py`** — all analysis logic
-- `Transaction` dataclass — internal representation
-- `DisjointSet` — Union-Find with path compression and union by rank
-- `excess_input_filter()` — Algorithm 1: change addr when output < min(inputs)
-- `large_value_examiner()` — Algorithm 2: change addr when Omax dominates by >85%
-- `first_time_recipient()` — Algorithm 3: change addr when exactly one output is brand-new
-- `is_sweep()` — multi-input → single-output consolidation
-- `is_wash_trading()` — funds never leave sender's cluster (requires ≥2 outputs)
-- `cluster_and_analyze()` — drives Algorithms 1–3, feeds results into DSU
-- `detect_wash_trading_pass()` — second pass after clustering is complete
-- `load_transactions_csv()` — auto-detects BTC (`transaction_id` column) vs IOTA (`id` column) format
+## 3. Architecture & Key Modules
 
-**`tangle_renderer.py`** — single `build_html()` function that produces a self-contained HTML/JS file. All D3 simulation logic is inlined. No server needed.
+```
+btc-forensics/
+├── src/
+│   ├── models.py           # Dual-Encoder HybridGCN, DirectedHybridGCN, SparseGCN, LayerNorm, FocalLoss
+│   ├── temporal_split.py   # Strict chronological split (TS 1-30 train, 31-34 val, 35-49 test) & train-only scaling
+│   ├── data_loader.py      # Robust 165-feature loader with metadata column separation and path fallback
+│   ├── graph_builder.py    # PyTorch sparse COO Laplacians (symmetric & directed in/out flows)
+│   ├── evaluate.py         # Vectorized threshold search on val set, forensic error rates (FPR, FNR, BACC)
+│   ├── explain.py          # Axiomatic Integrated Gradients, subgraphs, perturbation tests, 10-point docket
+│   ├── baselines.py        # Multi-seed comparative baselines (LR, RF, MLP, Pure GCN, Hybrid GCN, Directed GCN)
+│   ├── config.py           # Typed application and training configuration schemas
+│   └── feature_extractor.py # 29-D UTXO forensic and topological feature extractor (Mode B)
+├── tests/
+│   ├── test_temporal_leakage.py # Mathematical proofs for temporal mask, scaler, graph & LayerNorm isolation
+│   ├── test_models.py           # Forward/backward gradient checks and masking invariants
+│   ├── test_explainability.py   # Integrated Gradients, subgraphs, and court-admissible report validation
+│   ├── test_mode_b_isolation.py # Mode B independent execution validation
+│   └── test_pipeline.py         # End-to-end integration test suite
+├── tangle_heuristic_mapper.py   # Algorithms 1-4, DSU clustering, wash trading pass (Mode B)
+├── tangle_renderer.py           # Standalone D3.js interactive GUI renderer (Mode B)
+├── train_hybrid_gnn.py          # Main CLI for Mode A & Mode B GNN training
+└── test_project.py              # Verification suite covering all pipelines and output artifacts
+```
 
-**`main.py`** — thin orchestrator that calls mapper then renderer, prints a flag-count summary table.
+---
 
-### CSV format auto-detection
+## 4. Methodological Invariants (Do Not Violate)
 
-`load_transactions_csv()` branches on the presence of `transaction_id` vs `id` in the header:
-- **BTC mode**: no `type`, no `parents` (derived from UTXO flow), strips `unknown`/zero-value entries
-- **IOTA mode**: has `type` and explicit `parents`, sorts by timestamp for Algorithm 4
-
-### Key algorithmic constraints (do not break these)
-
-- Algorithm 3 (`first_time_recipient`) must receive H *before* the current tx is added to it — the `H.update()` call in `cluster_and_analyze` happens *after* the heuristic runs.
-- `detect_wash_trading_pass` must run *after* `cluster_and_analyze` — it needs the fully-built DSU.
-- `is_wash_trading` skips txs already flagged `sweep` to avoid double-counting.
-- `large_value_examiner` returns `(0, "")` when Omax address is already an input address (address-reuse case adds no new clustering evidence).
-
-### Algorithm improvements made (vs original paper)
-
-| Function | Change | Reason |
-|---|---|---|
-| `is_wash_trading` | requires `len(outputs) >= 2` | 1-output self-sends are transfers, not wash trading |
-| `detect_wash_trading_pass` | skips `sweep`-flagged txs | sweep is the more specific label |
-| `large_value_examiner` | skips when Omax ∈ input_addresses | address reuse is not new change-address evidence |
-| `_strip_placeholders` | also strips `value == 0` outputs | OP_RETURN / unspendable outputs skew heuristics |
-
-## Output files
-
-| File | Description |
-|---|---|
-| `output/btc_results.json` | Per-tx flags + change addresses + cluster list |
-| `output/btc_btxc_forensix.html` | Self-contained interactive GUI (open in browser) |
-
-## GUI features (rendered HTML)
-
-Transaction View: DAG graph, hover tooltips, flag-type filter checkboxes, address search, neighbour highlight on click, ID range filter, zoom controls, live filter count.
-
-Cluster View: cluster nodes (size ∝ addresses), fund-flow edges toggle, hover tooltips, neighbour highlight, ID range filter, zoom controls.
-
-Both views: `Esc` clears all selections and search.
+1. **Strict Chronological Splitting:**
+   - Train: Timesteps 1–30.
+   - Validation: Timesteps 31–34 (Used *exclusively* for hyperparameter tuning & threshold calibration).
+   - Test: Timesteps 35–49 (Zero lookahead; evaluated with fixed threshold $T^*$).
+2. **Preprocessing Anti-Leakage:**
+   - Feature scalers (`StandardScaler`) must be fitted *strictly* on training period nodes ($t \le 30$).
+3. **Layer Normalization vs Batch Normalization:**
+   - Do NOT use `nn.BatchNorm1d` on the full graph. Monolithic BatchNorm leaks future node statistics into past node representations. Always use `nn.LayerNorm(hidden_dim)`.
+4. **165 Numerical Features:**
+   - The feature CSV contains 167 columns: column 0 is `txId`, column 1 is `timestep`. Exactly 165 features (93 local, 72 aggregated) must be used as numerical inputs.
+5. **Masking Unknown Nodes:**
+   - Unknown transactions (`class == -1`) must never contribute to supervised cross-entropy or focal losses.

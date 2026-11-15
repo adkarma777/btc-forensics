@@ -266,6 +266,72 @@ def detect_peeling_chains(
 
 # ─── Algorithm 4: Address clustering with heuristics 1–3 ─────────────────────
 
+# ─── New Heuristic: Double‑Spending detection ────────────────────────────────────────
+
+def detect_double_spending(tx: Transaction) -> Tuple[int, str]:
+    """Detect duplicate input addresses within a single transaction.
+
+    Simple proxy for double‑spending: if the same address appears more than once
+    in ``tx.input_addresses`` it suggests the transaction is trying to spend the
+    same UTXO twice (or multiple UTXOs from the same address). Returns ``(1, "")``
+    when a duplicate is found, otherwise ``(0, "")``.
+    """
+    if len(tx.input_addresses) != len(set(tx.input_addresses)):
+        return (1, "")
+    return (0, "")
+
+# ─── New Heuristic: Double‑Tagging detection ───────────────────────────────────────
+
+def detect_double_tagging(
+    transactions: List[Transaction],
+    results: Dict[int, "HeuristicResult"],
+    time_window_sec: int = 3600,
+) -> None:
+    """Flag transactions that receive funds from two distinct input addresses
+    to the same output address within a short time window.
+
+    The function mutates the ``results`` mapping in‑place, adding the flag
+    ``"double_tagging"`` to any transaction that participates in such a pattern.
+    The implementation is lightweight: it groups transactions by output address
+    and then checks whether the sets of input addresses differ. Timestamp handling
+    uses simple integer conversion of the ``timestamp`` field assuming it is a
+    UNIX epoch string; if conversion fails the temporal check is ignored.
+    """
+    # Helper to safely parse timestamps to ints (seconds since epoch).
+    def parse_ts(ts: str) -> int:
+        try:
+            return int(ts)
+        except Exception:
+            return 0
+
+    # Map output address -> list of (tx_id, input_set, ts)
+    out_map: Dict[str, List[Tuple[int, Set[str], int]]] = {}
+    for tx in transactions:
+        ts = parse_ts(tx.timestamp)
+        inp_set = set(tx.input_addresses)
+        for out_addr in tx.output_addresses:
+            out_map.setdefault(out_addr, []).append((tx.id, inp_set, ts))
+
+    for out_addr, entries in out_map.items():
+        if len(entries) < 2:
+            continue
+        # Compare each pair of entries.
+        for i in range(len(entries)):
+            tx_i, inp_i, ts_i = entries[i]
+            for j in range(i + 1, len(entries)):
+                tx_j, inp_j, ts_j = entries[j]
+                # Require distinct input address sets.
+                if inp_i == inp_j:
+                    continue
+                # Temporal proximity condition.
+                if time_window_sec and abs(ts_i - ts_j) > time_window_sec:
+                    continue
+                # Flag both transactions.
+                for tx_id in (tx_i, tx_j):
+                    if "double_tagging" not in results[tx_id].flags:
+                        results[tx_id].flags.append("double_tagging")
+
+
 @dataclass
 class HeuristicResult:
     """Per-transaction result, mirroring the paper's results-file schema."""
@@ -316,6 +382,10 @@ def cluster_and_analyze(
         f2, addr2 = large_value_examiner(tx)
         # Heuristic 3 (uses H *before* this tx is folded in)
         f3, addr3 = first_time_recipient(tx, H)
+        # New Heuristic: Double‑Spending detection
+        f_ds, _ = detect_double_spending(tx)
+        if f_ds:
+            res.flags.append("double_spending")
         # Peeling chain — membership in a real >= PEELING_CHAIN_MIN_LEN chain
         if tx.id in peeling_chain_map:
             f_pc, addr_pc = 1, peeling_chain_map[tx.id]
@@ -376,6 +446,9 @@ def cluster_and_analyze(
             clusters[root_to_cid[root]] = set()
         clusters[root_to_cid[root]].add(a)
 
+    # Run double‑tagging detection (adds flags to results)
+    detect_double_tagging(transactions, results)
+
     return ds, results, clusters, H
 
 
@@ -421,12 +494,19 @@ def _strip_placeholders(addrs: List[str], vals: List[int]) -> Tuple[List[str], L
     return keep_a, keep_v
 
 
-def _derive_btc_parents(transactions: List[Transaction]) -> None:
+def _derive_btc_parents(
+    transactions: List[Transaction],
+    max_parents: Optional[int] = None,
+) -> None:
     """
     BTC has no native 'parents' field. We derive an analogous DAG: tx_B's
     parents are the most recent earlier txs that produced the output
-    addresses tx_B is now consuming as inputs. Capped at 2 parents to
-    keep the visualization clean (matches IOTA's two-parent rule).
+    addresses tx_B is now consuming as inputs.
+
+    Parameters:
+        max_parents: If provided (e.g. 2 for IOTA-style D3 GUI rendering),
+                     caps the parent list. If None, preserves the full
+                     UTXO ancestry DAG for accurate forensic & GNN analysis.
     """
     last_produced: Dict[str, int] = {}   # addr → most recent tx id
     for tx in transactions:
@@ -436,14 +516,17 @@ def _derive_btc_parents(transactions: List[Transaction]) -> None:
             pid = last_produced.get(in_addr)
             if pid is not None and pid != tx.id and pid not in seen:
                 parents.append(pid); seen.add(pid)
-                if len(parents) >= 2:
+                if max_parents is not None and len(parents) >= max_parents:
                     break
         tx.parents = parents
         for out_addr in tx.output_addresses:
             last_produced[out_addr] = tx.id
 
 
-def load_transactions_csv(path: str) -> List[Transaction]:
+def load_transactions_csv(
+    path: str,
+    max_parents: Optional[int] = None,
+) -> List[Transaction]:
     """
     Loads transactions from CSV. Auto-detects the format:
 
@@ -454,6 +537,9 @@ def load_transactions_csv(path: str) -> List[Transaction]:
       B) Bitcoin CSV (real-world data, no planted ground truth):
          transaction_id, input_addresses, input_values,
          output_addresses, output_values
+
+    Parameters:
+        max_parents: Optional cap on derived parents (default None = full ancestry).
     """
     with open(path, "r", newline="", encoding="utf-8") as f:
         r = csv.DictReader(f)
@@ -498,7 +584,7 @@ def load_transactions_csv(path: str) -> List[Transaction]:
             ))
 
         # Derive parents from UTXO flow (input addr ↔ earlier tx's output addr)
-        _derive_btc_parents(txs)
+        _derive_btc_parents(txs, max_parents=max_parents)
         return txs
 
     # ── Canonical (synthetic IOTA) mode ──────────────────────────────────────

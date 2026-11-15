@@ -52,7 +52,7 @@ def test_graph_npz_and_gnn_artifacts():
 
     with open("output/ablation_results.json", "r", encoding="utf-8") as f:
         ablation = json.load(f)
-    assert "4. Proposed Hybrid GCN (X_hybrid)" in ablation, "Hybrid GCN missing in ablation"
+    assert any("Proposed Hybrid GCN" in k for k in ablation), "Hybrid GCN missing in ablation"
     print("      GNN graph tensors and ablation metrics validated.")
 
 def test_output_artifacts():
@@ -60,6 +60,7 @@ def test_output_artifacts():
     required_files = [
         "output/btc_results.json",
         "output/btc_btxc_forensix.html",
+        "output/interactive_learning_simulator.html",
         "output/hybrid_features.csv",
         "output/hybrid_graph.npz",
         "output/thesis_results_table.tex",

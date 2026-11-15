@@ -1,0 +1,84 @@
+diff --git a/src/feature_extractor.py b/src/feature_extractor.py
+index b4ec134155f0d64ae362f7c9415db6332b58ea8b..e9389529147c1dae8699a887711577105604cb0d 100644
+--- a/src/feature_extractor.py
++++ b/src/feature_extractor.py
+@@ -516,3 +516,79 @@ def extract_hybrid_dataset_from_raw(
+         "num_nodes": len(transactions),
+         "num_edges": edge_index.shape[1],
+     }
++
++# ── Compatibility helpers for Elliptic pipeline ──
++
++
++def compute_forensic_flags(
++    total_nodes: int,
++    transactions: List[Transaction],
++    results: Dict[int, HeuristicResult],
++    ds: DisjointSet,
++    clusters: Dict[int, Set[str]],
++) -> np.ndarray:
++    """Return a NumPy matrix of shape ``[total_nodes, 13]`` containing forensic
++    flag vectors for each transaction ID that exists in ``transactions``.
++    Missing IDs are filled with zeros. This aligns the forensic matrix with the
++    Elliptic raw feature matrix (which has ``total_nodes`` rows).
++    """
++    # Build cluster size map (used by compute_forensic_features).
++    cluster_sizes: Dict[str, int] = {}
++    for cl_id, addrs in clusters.items():
++        if addrs:
++            first_addr = next(iter(addrs))
++            root = ds.find_root(first_addr)
++            cluster_sizes[root] = len(addrs)
++
++    flags = np.zeros((total_nodes, 13), dtype=np.float32)
++    for tx in transactions:
++        if tx.id < total_nodes:
++            flags[tx.id] = compute_forensic_features(tx, results[tx.id], ds, cluster_sizes)
++    return flags
++
++    """Compute only the forensic flag vectors (13 dimensions) for a list of
++    transactions given heuristic results, DSU clusters and address clusters.
++
++    This mirrors the logic of ``compute_forensic_features`` but returns a NumPy
++    array suitable for concatenation with the 165‑dim Elliptic raw features.
++    """
++    # Build a mapping from entity root to cluster size (used by
++    # ``compute_forensic_features``).
++    cluster_sizes: Dict[str, int] = {}
++    for cl_id, addrs in clusters.items():
++        if addrs:
++            first_addr = next(iter(addrs))
++            root = ds.find_root(first_addr)
++            cluster_sizes[root] = len(addrs)
++
++    flags: List[List[float]] = []
++    for tx in transactions:
++        res = results[tx.id]
++        flags.append(compute_forensic_features(tx, res, ds, cluster_sizes))
++    return np.array(flags, dtype=np.float32)
++
++
++def build_hybrid_feature_matrix(raw_feats: np.ndarray, forensic_flags: np.ndarray) -> np.ndarray:
++    """Concatenate Elliptic raw features (165 columns) with forensic flag matrix
++    (13 columns) to produce the hybrid feature tensor expected by the pipeline.
++    ``raw_feats`` must be a 2‑D ``np.ndarray`` of shape ``[N, 165]`` and
++    ``forensic_flags`` must be ``[N, 13]``.
++    """
++    if raw_feats.ndim != 2 or forensic_flags.ndim != 2:
++        raise ValueError("Both inputs must be 2‑D arrays.")
++    if raw_feats.shape[0] != forensic_flags.shape[0]:
++        raise ValueError(
++            f"Row mismatch: raw_feats has {raw_feats.shape[0]} rows, "
++            f"forensic_flags has {forensic_flags.shape[0]} rows."
++        )
++    expected_raw_dim = 165
++    expected_forensic_dim = 13
++    if raw_feats.shape[1] != expected_raw_dim:
++        raise ValueError(
++            f"Raw feature dimension mismatch: expected {expected_raw_dim}, got {raw_feats.shape[1]}"
++        )
++    if forensic_flags.shape[1] != expected_forensic_dim:
++        raise ValueError(
++            f"Forensic flag dimension mismatch: expected {expected_forensic_dim}, got {forensic_flags.shape[1]}"
++        )
++    return np.concatenate([raw_feats, forensic_flags], axis=1)

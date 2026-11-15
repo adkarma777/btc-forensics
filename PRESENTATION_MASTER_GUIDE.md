@@ -16,6 +16,9 @@
 5. [Benchmark Metrics on Real Bitcoin Data (1,000 Transactions)](#5-benchmark-metrics-on-real-bitcoin-data-1000-transactions)
 6. [Dataset Strategy: Raw BTC vs. Elliptic Benchmark](#6-dataset-strategy-raw-btc-vs-elliptic-benchmark)
 7. [Examiner Q&A / Defense Preparation](#7-examiner-qa--defense-preparation)
+8. [Deep Dive: How the Data is Trained & Suspicious Transactions Detected](#8-deep-dive-how-the-data-is-trained--suspicious-transactions-detected)
+   - [Part 1: How the Data is Trained (Graph ML & Loss Optimization)](#part-1-how-the-data-is-trained)
+   - [Part 2: How It Finds Out Suspicious Transactions (Inference & Forensic Signals)](#part-2-how-it-finds-out-suspicious-transactions)
 
 ---
 
@@ -310,3 +313,111 @@ Evaluated on chronologically unseen test timesteps ($35 \le t \le 49$):
 
 ### Q4: Why did the original baseline paper fail on real Bitcoin data?
 > **Answer:** "The baseline paper was designed for IOTA's multi-output transaction structure. When applied to Bitcoin, single-output self-transfers were mistakenly classified as wash trading, and address-reuse was falsely flagged as new change evidence. We resolved these by adding minimum output constraints (`len(outputs) >= 2`), skipping sweep overlaps, and filtering address reuse in the Large Value Examiner."
+
+---
+
+## 8. Deep Dive: How the Data is Trained & Suspicious Transactions Detected
+
+### Part 1: How the Data is Trained
+
+Training a Graph Neural Network (GNN) on Bitcoin transactions is fundamentally different from training standard models (like linear regression or decision trees). The model learns not just from numbers, but from how money flows between wallets.
+
+```
+[Transaction Nodes + Features]
+       │
+       ▼
+[Directed Fund Flow Graph (DAG)]
+       │
+       ▼
+[2-Hop Message Passing (SparseGCN)]  <── Aggregates neighbor context
+       │
+       ▼
+[Focal Loss Backpropagation]         <── Penalizes mistakes on illicit txs
+       │
+       ▼
+[Optimal Threshold Calibration]      <── Tunes cutoff to maximize F1
+```
+
+#### Step A: Feeding Nodes and Directed Edges
+The model receives two primary inputs:
+1. **Node Feature Matrix ($X$):** Every transaction has a numerical feature vector describing:
+   - **Local traits:** Transaction amount, fee ratio, input count, output count, and satoshi aggregates.
+   - **Forensic traits:** Change address detection flags, sweep flags, dust indicators, and DSU entity cluster size.
+2. **Graph Structure ($\hat{A}$):** A directed edge $T_A \to T_B$ exists if transaction $T_A$ spent money that became the input to transaction $T_B$ (derived directly from UTXO coin flow).
+
+#### Step B: Graph Message Passing (How the GNN "Learns Context")
+Standard machine learning models treat each transaction as an isolated row in a table. But criminals don't act in isolation — they move funds through chains of transactions.
+
+The GCN uses Graph Convolutional Layers:
+$$H^{(l+1)} = \text{ReLU}\left(\hat{A} \cdot H^{(l)} \cdot W^{(l)}\right)$$
+
+- **In Layer 1:** Each transaction pulls information from its immediate neighbors (1-hop: who sent money to it, and who it sent money to).
+- **In Layer 2:** Each transaction pulls information from its neighbors' neighbors (2-hop: multi-step peeling chains, mixers, and staging wallets).
+
+> **Inductive Context:** If a transaction is 2 hops away from a known ransomware or darknet wallet, the GNN's message-passing layers naturally carry that risk signal into its hidden representation $H^{(2)}$.
+
+#### Step C: Overcoming Extreme Class Imbalance with Focal Loss
+In real Bitcoin data, illicit transactions are very rare (~10% illicit, ~90% licit). If you use standard cross-entropy loss, a naive model could predict "everything is licit" and achieve 90% accuracy while catching zero criminals.
+
+To fix this, the framework uses **Focal Loss**:
+$$\text{FL}(p_t) = -\alpha \cdot (1 - p_t)^\gamma \cdot \log(p_t)$$
+
+- **Down-weights easy examples:** When the model easily identifies normal transactions ($p_t \approx 1$), the $(1 - p_t)^\gamma$ modulating factor shrinks the loss to almost zero.
+- **Focuses on hard, illicit examples:** Mistakes on rare illicit transactions generate huge penalty gradients, forcing the neural network weights $W^{(l)}$ to learn criminal obfuscation patterns.
+
+#### Step D: Strict Chronological Splitting (No Future Cheating)
+The data is partitioned strictly by timestamp:
+- **Train Period (Timesteps 1–30):** Past history used to update model weights.
+- **Validation Period (Timesteps 31–34):** Used to tune the decision threshold $\tau$.
+- **Test Period (Timesteps 35–49):** Future unseen data used exclusively for final evaluation.
+
+This guarantees **zero lookahead data leakage** (the model cannot cheat by looking at future transactions).
+
+---
+
+### Part 2: How It Finds Out Suspicious Transactions
+
+Once the model has finished training, how does it decide that a transaction is suspicious? It uses a combination of probability scoring, calibrated thresholds, and forensic pattern matching.
+
+#### 1. The Mathematical Probability Output
+When an unseen transaction passes through the trained network:
+1. The output layer produces raw logits: $[\text{logit}_{\text{licit}}, \text{logit}_{\text{illicit}}]$.
+2. The Softmax function converts this into a calibrated probability:
+   $$P(\text{Illicit}) = \frac{e^{\text{logit}_{\text{illicit}}}}{e^{\text{logit}_{\text{licit}}} + e^{\text{logit}_{\text{illicit}}}}$$
+3. Every transaction receives an exact illicit risk score between $0.00$ and $1.00$ (e.g., $0.8924$).
+
+#### 2. The Calibrated Threshold Rule ($\tau$)
+Instead of using an arbitrary 50% ($0.5$) cutoff, the system selects an optimal threshold $\tau$ (e.g., $\tau = 0.42$) on the validation set that maximizes the Minority F1 score:
+
+$$\text{Decision} = \begin{cases} \textbf{SUSPICIOUS (Flagged for audit)}, & \text{if } P(\text{Illicit}) \ge \tau \\ \textbf{NORMAL (Cleared)}, & \text{if } P(\text{Illicit}) < \tau \end{cases}$$
+
+#### 3. What Concrete Forensic Signals Cause a Transaction to Be Flagged?
+
+The model flags a transaction when it detects specific structural laundering patterns:
+
+| Suspicious Pattern | What it looks like on the blockchain | Why it gets flagged |
+|---|---|---|
+| **Peeling Chain** | A wallet sends a small amount out and the bulk back as change, repeating 10+ times. | Common laundering technique to slowly cash out stolen funds without triggering large-transfer alarms. |
+| **Wallet Sweep** | 5 to 50 input addresses all consolidating into a single output address. | Typical behavior when hackers drain multiple compromised wallets into a single stash. |
+| **Wash Trading** | Funds sent across multiple addresses, but all outputs belong to the same sender entity (verified via DSU clustering). | Used to artificially create fake volume or confuse blockchain tracers. |
+| **Dusting Attack** | Tiny micro-satoshis (e.g. 546 sats) sprayed across hundreds of wallets. | Used by attackers to track co-spending and deanonymize private users. |
+| **Contaminated Neighborhood** | A transaction with high in-degree flow coming from clusters that previously interacted with illicit nodes. | The GNN's 2-hop message passing accumulates risk from connected high-risk nodes. |
+
+#### 4. How You See It in Practice
+
+You can see both mechanisms operating in the project artifacts:
+
+1. **In the ML Output ([`output/elliptic_gnn_predictions.json`](file:///c:/Users/advis/Documents/btc-forensics/output/elliptic_gnn_predictions.json)):**
+   ```json
+   {
+     "txId": 104884,
+     "ground_truth": "illicit",
+     "predicted_class": "illicit",
+     "illicit_probability": 0.8924,
+     "decision_threshold": 0.4200
+   }
+   ```
+2. **In the GUI Dashboard ([`output/btc_1000_btxc_forensix.html`](file:///c:/Users/advis/Documents/btc-forensics/output/btc_1000_btxc_forensix.html)):**
+   Suspicious transactions are rendered directly as red/orange alert nodes with explicit labels (`sweep`, `dust_attack`, `large_value_examiner`), allowing an investigator to click, inspect change addresses, and trace the money flow visually.
+3. **In the Interactive GNN Simulator ([`output/interactive_learning_simulator.html`](file:///c:/Users/advis/Documents/btc-forensics/output/interactive_learning_simulator.html)):**
+   An animated visual playground demonstrating the peeling chain heist, real-time 2-hop convolution wave pulses, live decision threshold ($\tau$) slider with contingency metrics, and clickable forensic dockets.
