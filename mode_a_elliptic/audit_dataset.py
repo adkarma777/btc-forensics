@@ -29,8 +29,8 @@ logger = logging.getLogger(__name__)
 
 
 def run_dataset_audit(
-    data_dir: str = "data/elliptic",
-    output_stats_json: str = "experiments/dataset_statistics.json",
+    data_dir: str = "data/elliptic_bitcoin_dataset",
+    output_stats_json: str = "outputs/mode_a/dataset_statistics.json",
 ) -> Dict[str, Any]:
     features_path = os.path.join(data_dir, "elliptic_txs_features.csv")
     classes_path = os.path.join(data_dir, "elliptic_txs_classes.csv")
@@ -178,6 +178,6 @@ def run_dataset_audit(
 
 
 if __name__ == "__main__":
-    data_dir_arg = sys.argv[1] if len(sys.argv) > 1 else "data/elliptic"
+    data_dir_arg = sys.argv[1] if len(sys.argv) > 1 else "data/elliptic_bitcoin_dataset"
     run_dataset_audit(data_dir=data_dir_arg)
 

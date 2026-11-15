@@ -1046,8 +1046,8 @@ window.addEventListener('resize', ()=>{{ renderTxView(); renderClView(); }});
 
 def main() -> None:
     p = argparse.ArgumentParser(description="Render BTxC Forensix GUI.")
-    p.add_argument("--input",  default="output/results.json")
-    p.add_argument("--output", default="output/btxc_forensix.html")
+    p.add_argument("--input",  default="outputs/mode_b/results.json")
+    p.add_argument("--output", default="outputs/mode_b/btxc_forensix.html")
     args = p.parse_args()
 
     with open(args.input, "r", encoding="utf-8") as f:

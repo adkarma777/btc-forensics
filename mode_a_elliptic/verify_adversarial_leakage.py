@@ -316,7 +316,7 @@ def run_adversarial_suite() -> Dict[str, Any]:
     print(f" OVERALL ADVERSARIAL SUITE RESULT: {'ALL 8/8 TESTS PASSED' if all_passed else 'SOME TESTS FAILED'}")
     print("=" * 80)
 
-    out_json = "experiments/adversarial_leakage_results.json"
+    out_json = "outputs/mode_a/adversarial_leakage_results.json"
     os.makedirs(os.path.dirname(out_json), exist_ok=True)
     with open(out_json, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2)

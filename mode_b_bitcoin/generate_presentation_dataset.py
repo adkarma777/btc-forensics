@@ -206,13 +206,15 @@ random.shuffle(rows)
 # ── Write CSV ─────────────────────────────────────────────────────────────────
 import argparse
 parser = argparse.ArgumentParser(description="Generate synthetic BTC presentation dataset.")
-parser.add_argument("--output", default="btc_presentation.csv", help="Output CSV path")
+parser.add_argument("--output", default="outputs/mode_b/btc_presentation.csv", help="Output CSV path")
 args, _ = parser.parse_known_args()
 
 out_path = args.output
 fieldnames = ["transaction_id", "input_addresses", "input_values",
               "output_addresses", "output_values"]
 
+import os  # Phase 3: output now defaults into outputs/mode_b/, so create the directory
+os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
 with open(out_path, "w", newline="", encoding="utf-8") as f:
     w = csv.DictWriter(f, fieldnames=fieldnames)
     w.writeheader()

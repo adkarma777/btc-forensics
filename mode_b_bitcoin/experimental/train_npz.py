@@ -35,9 +35,9 @@ def train_from_npz(
     npz_path: str,
     epochs: int = 100,
     lr: float = 0.005,
-    out_latex: str = "output/mode_b_thesis_results_table.tex",
-    out_json: str = "output/mode_b_ablation_results.json",
-    out_preds: str = "output/mode_b_predictions.json",
+    out_latex: str = "outputs/mode_b/mode_b_thesis_results_table.tex",
+    out_json: str = "outputs/mode_b/mode_b_ablation_results.json",
+    out_preds: str = "outputs/mode_b/mode_b_predictions.json",
 ) -> Dict[str, Any]:
     """Trains GNN on raw Bitcoin NPZ artifact (Mode B, completely isolated from Mode A)."""
     if not os.path.exists(npz_path):

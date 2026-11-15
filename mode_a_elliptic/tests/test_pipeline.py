@@ -45,9 +45,9 @@ class TestBTxCDataPipeline(unittest.TestCase):
     def test_elliptic_dataset_loading_and_alignment(self):
         """Validates that Elliptic dataset loads, aligns, and has zero NaNs."""
         dataset = load_elliptic_dataset(
-            features_path="data/elliptic/elliptic_txs_features.csv",
-            classes_path="data/elliptic/elliptic_txs_classes.csv",
-            edgelist_path="data/elliptic/elliptic_txs_edgelist.csv",
+            features_path="data/elliptic_bitcoin_dataset/elliptic_txs_features.csv",
+            classes_path="data/elliptic_bitcoin_dataset/elliptic_txs_classes.csv",
+            edgelist_path="data/elliptic_bitcoin_dataset/elliptic_txs_edgelist.csv",
         )
         self.assertGreater(dataset.num_nodes, 0)
         self.assertGreater(dataset.num_edges, 0)

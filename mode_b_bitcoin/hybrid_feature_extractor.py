@@ -325,9 +325,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Extract Hybrid Graph Features (X_raw + X_forensic) for Bitcoin Forensics & GNNs."
     )
-    parser.add_argument("--input", default="btc_transactions_1000.csv", help="Input Bitcoin transactions CSV")
-    parser.add_argument("--csv",   default="output/hybrid_features_1000.csv", help="Output feature CSV path")
-    parser.add_argument("--npz",   default="output/hybrid_graph_1000.npz", help="Output graph tensor NPZ path")
+    parser.add_argument("--input", default="data/mode_b/synthetic/btc_transactions_1000.csv", help="Input Bitcoin transactions CSV")
+    parser.add_argument("--csv",   default="outputs/mode_b/hybrid_features_1000.csv", help="Output feature CSV path")
+    parser.add_argument("--npz",   default="outputs/mode_b/hybrid_graph_1000.npz", help="Output graph tensor NPZ path")
     args = parser.parse_args()
 
     print(f"[load]     Reading transactions from {args.input}")

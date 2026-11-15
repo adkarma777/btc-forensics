@@ -156,7 +156,7 @@ def run_feature_and_graph_ablations(
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description="Run ablation experiments.")
-    parser.add_argument("--config", default="configs/default.yaml")
+    parser.add_argument("--config", default="mode_a_elliptic/configs/default.yaml")
     parser.add_argument("--seeds", nargs="+", type=int, default=[42, 123])
     args = parser.parse_args()
 

@@ -59,7 +59,7 @@ logger = logging.getLogger(__name__)
 
 def generate_elliptic_latex_table(
     summary: Dict[str, Dict[str, Any]],
-    out_path: str = "output/elliptic_thesis_table.tex",
+    out_path: str = "outputs/mode_a/elliptic_thesis_table.tex",
 ) -> None:
     """Generates LaTeX table for the thesis benchmark."""
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
@@ -94,12 +94,12 @@ def generate_elliptic_latex_table(
 
 
 def run_elliptic_benchmark(
-    data_dir: str = "data/elliptic",
+    data_dir: str = "data/elliptic_bitcoin_dataset",
     epochs: int = 100,
     lr: float = 0.005,
-    out_latex: str = "output/elliptic_thesis_table.tex",
-    out_json: str = "output/elliptic_ablation_results.json",
-    out_preds: str = "output/elliptic_gnn_predictions.json",
+    out_latex: str = "outputs/mode_a/elliptic_thesis_table.tex",
+    out_json: str = "outputs/mode_a/elliptic_ablation_results.json",
+    out_preds: str = "outputs/mode_a/elliptic_gnn_predictions.json",
     seeds: List[int] = [42, 123, 456],
 ) -> Dict[str, Any]:
     """Runs end-to-end Elliptic AML benchmark."""
@@ -195,12 +195,12 @@ def run_elliptic_benchmark(
 
 def main():
     parser = argparse.ArgumentParser(description="Official Elliptic Bitcoin AML Dataset Integration & Benchmark.")
-    parser.add_argument("--data-dir", default="data/elliptic", help="Directory containing Elliptic CSV files")
+    parser.add_argument("--data-dir", default="data/elliptic_bitcoin_dataset", help="Directory containing Elliptic CSV files")
     parser.add_argument("--epochs", type=int, default=100, help="Training epochs")
     parser.add_argument("--lr", type=float, default=0.005, help="Learning rate")
-    parser.add_argument("--latex", default="output/elliptic_thesis_table.tex", help="LaTeX table path")
-    parser.add_argument("--json", default="output/elliptic_ablation_results.json", help="JSON results path")
-    parser.add_argument("--preds", default="output/elliptic_gnn_predictions.json", help="Predictions JSON path")
+    parser.add_argument("--latex", default="outputs/mode_a/elliptic_thesis_table.tex", help="LaTeX table path")
+    parser.add_argument("--json", default="outputs/mode_a/elliptic_ablation_results.json", help="JSON results path")
+    parser.add_argument("--preds", default="outputs/mode_a/elliptic_gnn_predictions.json", help="Predictions JSON path")
     parser.add_argument("--seeds", nargs="+", type=int, default=[42, 123, 456], help="Random seeds")
     args = parser.parse_args()
 

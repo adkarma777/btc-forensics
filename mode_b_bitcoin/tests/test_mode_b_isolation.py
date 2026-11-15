@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 import unittest
 
 root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -21,7 +22,7 @@ if root_dir not in sys.path:
 
 import numpy as np
 
-from mode_b_bitcoin.hybrid_feature_extractor import extract_hybrid_dataset
+from mode_b_bitcoin.hybrid_feature_extractor import export_graph_npz, extract_hybrid_dataset
 from mode_b_bitcoin.tangle_heuristic_mapper import cluster_and_analyze, detect_wash_trading_pass, load_transactions_csv
 from mode_b_bitcoin.experimental.train_npz import train_from_npz
 
@@ -29,7 +30,10 @@ from mode_b_bitcoin.experimental.train_npz import train_from_npz
 class TestModeBIsolation(unittest.TestCase):
 
     def setUp(self):
-        self.btc_csv = "btc_transactions.csv"
+        # Migration Phase 3: Mode B's own input data (was the root btc_transactions.csv, now a
+        # corrupted stub). NOTE: this CSV is SYNTHETIC (checksum-invalid addresses, RB-13),
+        # not real Bitcoin data; see data/README.md.
+        self.btc_csv = "data/mode_b/synthetic/btc_transactions.csv"
         self.assertTrue(os.path.exists(self.btc_csv), f"Missing {self.btc_csv}")
 
     def test_mode_b_pipeline_execution(self):
@@ -49,11 +53,21 @@ class TestModeBIsolation(unittest.TestCase):
 
     def test_mode_b_artifact_isolation(self):
         """Verifies that Mode B training writes to dedicated mode_b artifacts and does not overwrite Mode A."""
-        npz_path = "output/hybrid_graph.npz"
-        if os.path.exists(npz_path):
-            out_json = "output/test_mode_b_ablation.json"
-            out_latex = "output/test_mode_b_table.tex"
-            out_preds = "output/test_mode_b_preds.json"
+        # Migration Phase 3: this test previously used the legacy output/hybrid_graph.npz (frozen,
+        # and overwritten by a Mode A run) and passed vacuously when that file was absent. It now
+        # builds the NPZ from Mode B's own data, and every artifact goes to a temporary directory,
+        # so the test never reads or writes output/ or outputs/.
+        txs = load_transactions_csv(self.btc_csv)
+        ds, results, clusters, H = cluster_and_analyze(txs)
+        detect_wash_trading_pass(txs, ds, results)
+        hybrid_data = extract_hybrid_dataset(txs, results, ds, clusters)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            npz_path = os.path.join(tmp, "hybrid_graph.npz")
+            export_graph_npz(npz_path, txs, hybrid_data)
+            out_json = os.path.join(tmp, "test_mode_b_ablation.json")
+            out_latex = os.path.join(tmp, "test_mode_b_table.tex")
+            out_preds = os.path.join(tmp, "test_mode_b_preds.json")
 
             summary = train_from_npz(
                 npz_path,
@@ -66,11 +80,6 @@ class TestModeBIsolation(unittest.TestCase):
             self.assertTrue(os.path.exists(out_json))
             self.assertTrue(os.path.exists(out_latex))
             self.assertTrue(os.path.exists(out_preds))
-
-            # Clean up test artifacts
-            for p in [out_json, out_latex, out_preds]:
-                if os.path.exists(p):
-                    os.remove(p)
 
 
 if __name__ == "__main__":

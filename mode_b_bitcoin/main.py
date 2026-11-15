@@ -25,11 +25,11 @@ from mode_b_bitcoin.hybrid_feature_extractor import (
     export_graph_npz,
 )
 
-DEFAULT_INPUT        = "btc_transactions.csv"
-DEFAULT_JSON         = "output/btc_results.json"
-DEFAULT_HTML         = "output/btc_btxc_forensix.html"
-DEFAULT_FEATURES_CSV = "output/hybrid_features.csv"
-DEFAULT_FEATURES_NPZ = "output/hybrid_graph.npz"
+DEFAULT_INPUT        = "data/mode_b/synthetic/btc_transactions.csv"
+DEFAULT_JSON         = "outputs/mode_b/btc_results.json"
+DEFAULT_HTML         = "outputs/mode_b/btc_btxc_forensix.html"
+DEFAULT_FEATURES_CSV = "outputs/mode_b/hybrid_features.csv"
+DEFAULT_FEATURES_NPZ = "outputs/mode_b/hybrid_graph.npz"
 
 
 def main() -> None:
@@ -43,10 +43,10 @@ def main() -> None:
 
     # Graceful fallback if default input file doesn't exist
     if args.input == DEFAULT_INPUT and not os.path.exists(args.input):
-        if os.path.exists("btc_presentation.csv"):
-            args.input = "btc_presentation.csv"
-        elif os.path.exists("btc_transactions_1000.csv"):
-            args.input = "btc_transactions_1000.csv"
+        if os.path.exists("data/mode_b/synthetic/btc_presentation.csv"):
+            args.input = "data/mode_b/synthetic/btc_presentation.csv"
+        elif os.path.exists("data/mode_b/synthetic/btc_transactions_1000.csv"):
+            args.input = "data/mode_b/synthetic/btc_transactions_1000.csv"
 
     # ── Stage 1: load & analyse ──────────────────────────────────────
     print(f"[load]     reading {args.input}")

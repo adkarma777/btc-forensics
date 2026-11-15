@@ -225,9 +225,9 @@ def load_elliptic_dataset(
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description="Validate and load Elliptic dataset.")
-    parser.add_argument("--features", default="data/elliptic/elliptic_txs_features.csv", help="Features CSV path")
-    parser.add_argument("--classes", default="data/elliptic/elliptic_txs_classes.csv", help="Classes CSV path")
-    parser.add_argument("--edges", default="data/elliptic/elliptic_txs_edgelist.csv", help="Edgelist CSV path")
+    parser.add_argument("--features", default="data/elliptic_bitcoin_dataset/elliptic_txs_features.csv", help="Features CSV path")
+    parser.add_argument("--classes", default="data/elliptic_bitcoin_dataset/elliptic_txs_classes.csv", help="Classes CSV path")
+    parser.add_argument("--edges", default="data/elliptic_bitcoin_dataset/elliptic_txs_edgelist.csv", help="Edgelist CSV path")
     args = parser.parse_args()
 
     ds = load_elliptic_dataset(args.features, args.classes, args.edges)

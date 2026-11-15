@@ -2,12 +2,10 @@
 # Leakage-Resistant Hybrid Graph Machine Learning for Bitcoin Forensics
 
 dataset:
-  elliptic_dir: "data/elliptic"
-  features_csv: "data/elliptic/elliptic_txs_features.csv"
-  classes_csv: "data/elliptic/elliptic_txs_classes.csv"
-  edgelist_csv: "data/elliptic/elliptic_txs_edgelist.csv"
-  raw_btc_csv: "btc_transactions_1000.csv"
-  presentation_btc_csv: "btc_transactions.csv"
+  elliptic_dir: "data/elliptic_bitcoin_dataset"
+  features_csv: "data/elliptic_bitcoin_dataset/elliptic_txs_features.csv"
+  classes_csv: "data/elliptic_bitcoin_dataset/elliptic_txs_classes.csv"
+  edgelist_csv: "data/elliptic_bitcoin_dataset/elliptic_txs_edgelist.csv"
 
 temporal_split:
   train_min_ts: 1
@@ -40,9 +38,9 @@ evaluation:
   top_k_capacities: [10, 20, 50, 100]
 
 paths:
-  output_dir: "output"
-  experiments_dir: "experiments"
-  metrics_dir: "experiments/metrics"
-  predictions_dir: "experiments/predictions"
-  configs_dir: "experiments/configs"
-  ablations_dir: "experiments/ablations"
+  output_dir: "outputs/mode_a"
+  experiments_dir: "outputs/mode_a"
+  metrics_dir: "outputs/mode_a/metrics"
+  predictions_dir: "outputs/mode_a/predictions"
+  configs_dir: "outputs/mode_a/configs"
+  ablations_dir: "outputs/mode_a/ablations"

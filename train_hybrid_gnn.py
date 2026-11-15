@@ -57,15 +57,15 @@ logger = logging.getLogger(__name__)
 
 def main():
     parser = argparse.ArgumentParser(description="Train Sparse Hybrid GNN for Bitcoin AML Forensics.")
-    parser.add_argument("--config", default="configs/default.yaml", help="YAML config path")
+    parser.add_argument("--config", default="mode_a_elliptic/configs/default.yaml", help="YAML config path")
     parser.add_argument("--npz", default=None, help="Optional NPZ input path for Mode B")
     parser.add_argument("--elliptic", action="store_true", help="Run official Mode A Elliptic Benchmark")
     parser.add_argument("--epochs", type=int, default=100, help="Training epochs")
     parser.add_argument("--lr", type=float, default=0.005, help="Learning rate")
     parser.add_argument("--seeds", nargs="+", type=int, default=[42, 123], help="Random seeds")
-    parser.add_argument("--latex", default="output/thesis_results_table.tex", help="Output LaTeX table")
-    parser.add_argument("--json", default="output/ablation_results.json", help="Output JSON results")
-    parser.add_argument("--preds", default="output/gnn_predictions.json", help="Output predictions JSON")
+    parser.add_argument("--latex", default="outputs/mode_a/thesis_results_table.tex", help="Output LaTeX table")
+    parser.add_argument("--json", default="outputs/mode_a/ablation_results.json", help="Output JSON results")
+    parser.add_argument("--preds", default="outputs/mode_a/gnn_predictions.json", help="Output predictions JSON")
     args = parser.parse_args()
 
     cfg = AppConfig.from_yaml(args.config) if os.path.exists(args.config) else AppConfig()
@@ -77,9 +77,9 @@ def main():
             args.npz,
             epochs=args.epochs,
             lr=args.lr,
-            out_latex=args.latex if args.latex != "output/thesis_results_table.tex" else "output/mode_b_thesis_results_table.tex",
-            out_json=args.json if args.json != "output/ablation_results.json" else "output/mode_b_ablation_results.json",
-            out_preds=args.preds if args.preds != "output/gnn_predictions.json" else "output/mode_b_predictions.json",
+            out_latex=args.latex if args.latex != "outputs/mode_a/thesis_results_table.tex" else "outputs/mode_b/mode_b_thesis_results_table.tex",
+            out_json=args.json if args.json != "outputs/mode_a/ablation_results.json" else "outputs/mode_b/mode_b_ablation_results.json",
+            out_preds=args.preds if args.preds != "outputs/mode_a/gnn_predictions.json" else "outputs/mode_b/mode_b_predictions.json",
         )
     else:
         summary = run_all_baselines(

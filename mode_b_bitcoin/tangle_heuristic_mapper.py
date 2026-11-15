@@ -649,8 +649,8 @@ def write_results_json(
 
 def main() -> None:
     p = argparse.ArgumentParser(description="Apply BTxC Forensix heuristics.")
-    p.add_argument("--input",  default="output/transactions.csv")
-    p.add_argument("--output", default="output/results.json")
+    p.add_argument("--input",  default="data/mode_b/synthetic/btc_transactions.csv")
+    p.add_argument("--output", default="outputs/mode_b/results.json")
     args = p.parse_args()
 
     txs = load_transactions_csv(args.input)

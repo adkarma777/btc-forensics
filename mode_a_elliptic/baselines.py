@@ -497,7 +497,7 @@ def run_all_baselines(
     seeds: Optional[List[int]] = None,
     epochs: Optional[int] = None,
     lr: Optional[float] = None,
-    out_preds: Optional[str] = "output/elliptic_gnn_predictions.json",
+    out_preds: Optional[str] = "outputs/mode_a/elliptic_gnn_predictions.json",
 ) -> Dict[str, Dict[str, Any]]:
     """
     Executes all comparative baselines across multiple random seeds,
@@ -654,8 +654,9 @@ def run_all_baselines(
         logger.info(f"Exported {len(preds_list):,} transaction-level predictions to: {out_preds}")
 
         # Also write to output/gnn_predictions.json to keep standard artifacts in sync
-        alt_preds = "output/gnn_predictions.json"
+        alt_preds = "outputs/mode_a/gnn_predictions.json"
         if out_preds != alt_preds:
+            os.makedirs(os.path.dirname(alt_preds), exist_ok=True)  # Phase 3: may differ from out_preds dir
             with open(alt_preds, "w", encoding="utf-8") as f:
                 json.dump(preds_list, f, indent=2)
 

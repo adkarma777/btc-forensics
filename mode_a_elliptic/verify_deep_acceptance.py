@@ -245,16 +245,16 @@ def run_deep_verification():
     # ─────────────────────────────────────────────────────────────────────────────
     print("\n--- SECTION I: Performance & Output File Verification ---")
     required_outputs = [
-        "output/thesis_results_table.tex",
-        "output/ablation_results.json",
-        "output/gnn_predictions.json",
-        "output/elliptic_thesis_table.tex",
-        "output/elliptic_ablation_results.json",
-        "output/elliptic_gnn_predictions.json",
-        "experiments/dataset_statistics.json",
-        "experiments/adversarial_leakage_results.json",
-        "output/btc_results.json",
-        "output/btc_btxc_forensix.html",
+        "outputs/mode_a/thesis_results_table.tex",
+        "outputs/mode_a/ablation_results.json",
+        "outputs/mode_a/gnn_predictions.json",
+        "outputs/mode_a/elliptic_thesis_table.tex",
+        "outputs/mode_a/elliptic_ablation_results.json",
+        "outputs/mode_a/elliptic_gnn_predictions.json",
+        "outputs/mode_a/dataset_statistics.json",
+        "outputs/mode_a/adversarial_leakage_results.json",
+        # Mode B artifacts (btc_results.json, btc_btxc_forensix.html) removed from this Mode A
+        # checker in migration Phase 3: Mode A must not depend on Mode B outputs.
         "AUDIT_REPORT.md",
         "DATASET_AUDIT.md",
         "MODEL_ARCHITECTURE.md",

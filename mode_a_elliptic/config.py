@@ -25,6 +25,9 @@ class DatasetConfig:
     features_csv: str = f"{DEFAULT_ELLIPTIC_DIR}/elliptic_txs_features.csv"
     classes_csv: str = f"{DEFAULT_ELLIPTIC_DIR}/elliptic_txs_classes.csv"
     edgelist_csv: str = f"{DEFAULT_ELLIPTIC_DIR}/elliptic_txs_edgelist.csv"
+    # DEPRECATED (migration Phase 3): unused Mode B (raw BTC) paths. Nothing in the repository
+    # reads them; Mode A never uses raw BTC data. They were removed from configs/default.yaml and
+    # are kept here only so that older YAML files containing these keys still load.
     raw_btc_csv: str = "btc_transactions_1000.csv"
     presentation_btc_csv: str = "btc_transactions.csv"
 
@@ -67,12 +70,12 @@ class EvaluationConfig:
 
 @dataclass
 class PathsConfig:
-    output_dir: str = "output"
-    experiments_dir: str = "experiments"
-    metrics_dir: str = "experiments/metrics"
-    predictions_dir: str = "experiments/predictions"
-    configs_dir: str = "experiments/configs"
-    ablations_dir: str = "experiments/ablations"
+    output_dir: str = "outputs/mode_a"
+    experiments_dir: str = "outputs/mode_a"
+    metrics_dir: str = "outputs/mode_a/metrics"
+    predictions_dir: str = "outputs/mode_a/predictions"
+    configs_dir: str = "outputs/mode_a/configs"
+    ablations_dir: str = "outputs/mode_a/ablations"
 
 
 @dataclass
