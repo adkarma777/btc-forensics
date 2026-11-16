@@ -2,3 +2,6 @@
 # blobs are identical to the original files and to data/MANIFEST.sha256.
 # Added 2026-11-15 (pre-Phase-1): core.autocrlf=true had normalized two CRLF CSVs.
 data/**/*.csv -text
+
+# PDFs must never be line-ending converted (reportlab writes uncompressed, text-like PDFs; CRLF breaks the xref offsets).
+*.pdf binary
