@@ -1,0 +1,158 @@
+{
+  "headline": "<b>no, HybridGCN is not the best detector.</b> After every model got the same fair tuning, a random forest on all 165 features was best (PR-AUC 0.79), a tuned MLP was second, and HybridGCN was significantly worse than both on every one of 10 seeds. HybridGCN <b>is</b> significantly better than a plain GCN on every seed. Every model, without exception, stops detecting illicit transactions from timestep 43 onward. A follow-up experiment (M3) added 8 correctly computed forensic-style graph-shape features (sweep-like, chain-like, split-rejoin); they gave no significant improvement. The main contribution is therefore a trustworthy, leakage-free evaluation and an honest result, not a new record score.",
+  "m1_vs_m2": "<b>Tuning did not change the ranking.</b> It helped the weak models most: SparseGCN-165 gained about 0.05 PR-AUC and LR-165 about 0.04. It barely moved the strong ones: RF, MLP-93 and HybridGCN changed by less than 0.01. So the M1 result was not caused by default settings that happened to suit the tabular models. Another warning sign: on validation the selected settings scored 0.94-0.99 PR-AUC, but on test only 0.67-0.79. Validation scores are optimistic, and later periods differ from ts 31-34.",
+  "primary": "<b>In plain words.</b> (1) HybridGCN loses to the random forest on all 10 seeds, by about 0.12 PR-AUC. (2) It loses to the tuned MLP on all 10 seeds, by about 0.07 (the bootstrap interval nearly touches 0, so this gap is smaller and less certain than the RF one). (3) It beats the plain GCN on all 10 seeds, by about 0.19. After tuning HybridGCN even has fewer parameters than that GCN (9,922 vs 10,882), so the gain comes from the design, not from size. (4) Modelling edge direction makes no significant difference, although the directed version is much more stable across seeds (SD 0.015 vs 0.068). HybridGCN's per-seed PR-AUC ranges from 0.51 to 0.71, while RF's ranges from 0.789 to 0.794.",
+  "collapse": "Up to timestep 42 the good models work well: RF-165 reaches F1 0.88 and PR-AUC 0.91 on ts 35-42. From ts 43, every model's recall drops below 2%. Tuning did not change this, as expected, because no tuning choice could see those weeks. These late timesteps hold 169 of the 1,083 illicit test transactions (15.6%), and the share of illicit transactions falls from 11.1% at ts 42 to 1.8% at ts 43. The overall test numbers therefore mix a good early period with a near-zero late period.",
+  "repro": "<b>Two checks were run on the real data, and both passed.</b> (1) <b>Reload:</b> all 100 saved checkpoints (10 configurations × 10 seeds) were loaded and re-scored. Every test and validation probability, every threshold and the refitted scaler were bit-identical to what the final run saved (maximum absolute difference 0.0). (2) <b>Retrain from scratch:</b> all 10 configurations were retrained on seed 42, and the predictions were again bit-identical to the final run. So the reported numbers are not a lucky accident of one run, and anyone with the same code, data and software versions gets exactly the same results. Different hardware or library versions were not tested and may give tiny numerical differences. Report folders: outputs/mode_a/runs/m2_repro_reload_20261116_064341/ and m2_repro_retrain_20261116_065325/.",
+  "explain": "<b>What was run.</b> For the M2 HybridGCN (seed 42), the three highest-scoring test transactions were explained with Integrated Gradients, a 2-hop subgraph and a perturbation check. All three are truly illicit, at timestep 35, with probability 0.975 against a threshold of 0.571. Masking their top-5 features lowered the probability to about 0.69-0.70, so the model really is sensitive to those features, but the decision does not depend on them alone. <b>Honest observations:</b> the three cases are near-identical (same top features: local 89, 52, 54, 51, 90; same small subgraph shape), so the top of the ranking is one family of similar transactions, not three independent finds. Also, all top attributions are local features, so for these cases the graph adds little to the decision. The case files are in outputs/mode_a/runs/m2_final_20261116/explain_cases/.",
+  "conclusions": [
+    "The evaluation is leakage-safe as tested: chronological split, train-only scaling, LayerNorm, masked test labels, validation-only threshold, and an M2 selection committed to git before any test result existed.",
+    "<b>Random forest on all 165 features is the best and most stable detector</b> (M2: F1 0.773 ± 0.019, PR-AUC 0.791 ± 0.002).",
+    "<b>HybridGCN is significantly worse than RF-165 and the tuned MLP-93</b> (0/10 seeds, Holm p = 0.008 for both metrics).",
+    "<b>HybridGCN is significantly better than a plain GCN</b> (10/10 seeds, ΔPR-AUC +0.19, Holm p = 0.008) with fewer parameters, so the dual-encoder design helps within graph models.",
+    "Edge direction gives no significant gain (p = 0.49), but it makes the model more stable.",
+    "Equal, pre-registered tuning did not change the ranking found in M1.",
+    "Every model fails from timestep 43; the cause is not established by this project.",
+    "All 100 saved final models reproduce their predictions bit-for-bit, and a from-scratch retrain of seed 42 gives identical predictions for all 10 configurations.",
+    "<b>Forensic-style structural features (M3) do not help</b>: adding fan-in, chain and split-rejoin features changed no model significantly, although chain-like shapes are more common among illicit training transactions.",
+    "A likely reason the graph adds little: the 72 aggregated features already summarise each transaction's neighbourhood. This is a hypothesis, not a tested result."
+  ],
+  "claims": [
+    [
+      "Claim",
+      "Allowed?"
+    ],
+    [
+      "The protocol is free of test-label, future-feature and future-edge leakage (as tested)",
+      "Yes"
+    ],
+    [
+      "The M2 selection was fixed and committed before any test result existed",
+      "Yes"
+    ],
+    [
+      "RF-165 is the best model, with default and with tuned settings",
+      "Yes"
+    ],
+    [
+      "HybridGCN is significantly better than a plain GCN",
+      "Yes (10/10 seeds)"
+    ],
+    [
+      "HybridGCN is significantly worse than RF-165 and MLP-93",
+      "Yes (0/10 seeds)"
+    ],
+    [
+      "HybridGCN is the best detector / state of the art",
+      "No"
+    ],
+    [
+      "Graph learning beats traditional ML on Elliptic",
+      "No (the opposite was found)"
+    ],
+    [
+      "Edge direction helps",
+      "No (not significant)"
+    ],
+    [
+      "All models fail after timestep 43",
+      "Yes"
+    ],
+    [
+      "The ts 43 failure is caused by the dark-market shutdown",
+      "No (literature only)"
+    ],
+    [
+      "Saved results are exactly reproducible",
+      "Yes"
+    ],
+    [
+      "Explanations are legal evidence / court-admissible",
+      "No"
+    ],
+    [
+      "Forensic-style structural features improve detection",
+      "No (M3, not significant)"
+    ],
+    [
+      "Chain-like shapes are more common among illicit transactions (training data)",
+      "Yes (descriptive)"
+    ],
+    [
+      "Mode A detects sweeps, peeling chains or wash trading",
+      "No (no addresses or amounts)"
+    ]
+  ],
+  "qa": [
+    [
+      "Your proposed model lost to a random forest. Is the project a failure?",
+      "No. The research question was whether HybridGCN is better under an honest protocol, and the answer, no, is a valid scientific result. Many published Elliptic GNN results use random splits or tune on test data; this project shows what happens when that is prevented. Within graph models, the dual-encoder design is a clear, significant improvement. The protocol itself, with pre-registration, a git-locked selection, leakage tests and bit-exact reproducibility, is a contribution."
+    ],
+    [
+      "Why not use a random train/test split like many papers?",
+      "Because a real investigator applies a model to future transactions. A random split puts transactions from the same weeks in train and test, which inflates scores and hides the timestep-43 collapse."
+    ],
+    [
+      "How do you know there is no leakage?",
+      "Each leak path has a specific safeguard (section 4), and there are automated tests that change test labels, test features and future edges and check that training-period outputs stay identical. The M1 results were independently recomputed. The M2 final run refuses to start unless the selected settings are committed in git and unchanged. Remaining gaps are listed openly (RB-25)."
+    ],
+    [
+      "Why PR-AUC and F1 and not accuracy?",
+      "Only about 10% of labeled transactions are illicit, so predicting \"licit\" for everything already gives about 90% accuracy. PR-AUC and F1 focus on the rare class that matters."
+    ],
+    [
+      "Why did you tune on validation and not with cross-validation?",
+      "Cross-validation would mix time periods. A fixed chronological validation window (ts 31-34) keeps the past-to-future order. The cost is that validation scores are optimistic, which is reported."
+    ],
+    [
+      "Was the tuning fair? Random forests are cheap; GNNs need more tuning.",
+      "Every configuration got the same 20 trials on the same two tuning seeds, and the six neural configurations got identical trial settings. Tuning helped the weak GNN (SparseGCN) more than the strong models, and the ranking still did not change. A larger budget could help GNNs a little more. The fact that most neural models reached the 100-epoch cap is reported as a limitation."
+    ],
+    [
+      "Why is p = 0.008 the same for several comparisons?",
+      "With 10 paired seeds the exact Wilcoxon test can reach at best p = 0.002, when all 10 differences have the same sign; Holm correction over 4 tests turns that into 0.0078. Identical p-values just mean all seeds agreed. Effect size is given by the mean differences and the bootstrap intervals."
+    ],
+    [
+      "Is the HybridGCN gain over SparseGCN just because it is bigger?",
+      "Not in M2. The tuned HybridGCN has 9,922 parameters, fewer than the tuned SparseGCN-165 (10,882), and it still wins on every seed. In M1 it was about 2.6 times larger, so that comparison carried a capacity caveat."
+    ],
+    [
+      "What happens at timestep 43?",
+      "Every model stops detecting illicit transactions. The illicit share drops from 11% to 2%, and the literature links this to a dark-market shutdown. The project reports this but does not prove the cause. It shows that models trained on the past can fail suddenly when criminal behaviour changes, so a deployed system needs monitoring and retraining."
+    ],
+    [
+      "Why do graphs not help more?",
+      "A likely reason: 72 of the 165 features are already summaries of each transaction's neighbours, so the GCN layers mostly repeat information that the RF and MLP already get. The explanation cases agree: the top decisions rest on local features. This is a hypothesis; testing it would need, for example, a GCN on the 93 local features against RF-93, which is partly covered by the 93/165 grid."
+    ],
+    [
+      "Why is HybridGCN so unstable across seeds?",
+      "Tuning selected a high learning rate (0.029) and short patience, so some seeds stop very early (best epoch as low as 3), and the chosen threshold varies a lot (0.47 ± 0.22). The directed variant, with a lower learning rate and longer patience, is much more stable."
+    ],
+    [
+      "Can the explanations be used in court?",
+      "No. Attributions show what the model is sensitive to, not what caused anything, and the Elliptic features are anonymised. A high score is a lead for a human investigator. An older claim that reports were \"court-admissible\" was withdrawn."
+    ],
+    [
+      "What is Mode B and how does it relate to Mode A?",
+      "Mode B is a separate, rule-based tool for raw Bitcoin transactions: change-address heuristics, Union-Find address clustering, and detection of sweeps, wash trading and peeling chains, with an interactive dashboard. It uses no Elliptic data and no learning. It shows how classic forensics heuristics work, on synthetic demo data; it makes no accuracy claim."
+    ],
+    [
+      "How can someone reproduce your results?",
+      "Every run folder stores provenance (git commit, data hashes, settings), checkpoints, the scaler and the exact predictions. Reloading all 100 final checkpoints reproduced every prediction bit-for-bit. Commands are in section 13."
+    ],
+    [
+      "Your project mentions sweeps and peeling chains. Does Mode A detect them?",
+      "No. Those patterns need addresses and BTC amounts, which Elliptic does not have; they are detected by Mode B on raw transaction data. An early attempt to add Mode B's 13 flags to Elliptic was invalid (RB-03) and was removed. M3 then added 8 correctly computed graph-shape proxies (fan-in, chain hops, split-rejoin). They are shapes that resemble those patterns, not confirmed patterns, and they did not improve detection."
+    ],
+    [
+      "Chain-like shapes are more common among illicit transactions, so why did the features not help?",
+      "Because a feature can differ between classes and still add nothing new to a model that already has related information. The 72 aggregated Elliptic features summarise each transaction's neighbourhood, and the models seem to capture the same signal from them. The low linear correlation (at most 0.26) does not rule out a non-linear overlap. A null result under a pre-registered test is still a valid answer."
+    ],
+    [
+      "What would you do next?",
+      "Test on another dataset or a different temporal split; raise the epoch cap; study the ts 43 change, for example with retraining or drift detection; test the aggregated-features hypothesis directly; and extend the leakage tests to every runner."
+    ]
+  ],
+  "m3_explore": "In the training data, illicit transactions are about twice as often a chain hop and sit in chains about three times longer. Fan-in, fan-out and split-rejoin shapes are rarer among illicit transactions. Correlations with the 165 existing features are all at most 0.26, so the features looked like new information.",
+  "m3": "<b>Result: no significant effect.</b> Adding the 8 features did not change the random forest (ΔPR-AUC -0.001), the HybridGCN (+0.008) or the MLP (-0.017 PR-AUC, +0.018 F1). All Holm p-values are 0.58 or higher, and every bootstrap interval includes 0. On their own the 8 features are weak (RF-8: PR-AUC 0.10, ROC-AUC 0.67). They do not help after timestep 43 either, and the random forest still beats the HybridGCN on every seed. <b>Why, if chain shapes are more common among illicit transactions?</b> The most likely reason is that this information is already in the 165 Elliptic features, especially the 72 neighbourhood summaries, in a non-linear form the models already use. This matches the main finding that graph structure adds little on Elliptic. It is an interpretation, not a tested mechanism. One limitation: M3 reused the M2 hyperparameters instead of re-tuning."
+}

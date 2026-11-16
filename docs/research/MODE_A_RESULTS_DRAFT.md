@@ -1,0 +1,374 @@
+# Mode A Results: Leakage-Audited Illicit-Transaction Detection on Elliptic
+
+**Status:** DRAFT, M1 and M2 complete. Sources:
+
+- M1: frozen run `outputs/mode_a/runs/m1_baseline_20261115/`, independently recomputed in `docs/research/M1_INDEPENDENT_VERIFICATION_REPORT.md` (verdict: PASS WITH LIMITATIONS).
+- M2 tuning: `outputs/mode_a/runs/m2_tune_20261115/` (validation only, test labels masked).
+- M2 lock: `mode_a_elliptic/configs/m2_selected_configs.json`, commit `3a653f5`, committed before any test evaluation.
+- M2 final: `outputs/mode_a/runs/m2_final_20261116/` (10 configurations × 10 seeds; `lock_committed_unchanged: true`, `test_overrides_used: false`).
+- M2 statistics: `outputs/mode_a/runs/m2_stats_20261116/stats.{json,md}`.
+- Reproducibility: `outputs/mode_a/runs/m2_repro_reload_20261116_064341/` and the retrain check (section 10).
+- M3 (structural pattern features): pre-registration `mode_a_elliptic/configs/m3_preregistration.yaml` (commit `c5783cf`), exploration `outputs/mode_a/runs/m3_explore_20261116/`, final `outputs/mode_a/runs/m3_final_20261116/`, statistics `outputs/mode_a/runs/m3_stats_20261116/`.
+
+**Rule for this document:** a claim appears here only if the saved artifacts support it. Claims ruled out by the M1 verification (section 12.10) are not made: superiority of HybridGCN or of graph learning, statistical significance beyond the stated tests, and any causal explanation of the temporal drift.
+
+---
+
+## 1. Research question
+
+Does a dual-encoder graph convolutional network (HybridGCN) detect illicit Bitcoin transactions better than tabular models and plain GCNs **under a strictly chronological protocol with no information from the future**?
+
+The question has three parts:
+
+1. **Detection quality** on the illicit (minority) class: F1 and PR-AUC.
+2. **Validity:** the evaluation must be free of test-label, future-feature and future-edge leakage.
+3. **Fairness:** every model gets the same split, the same features where meaningful, and (in M2) the same validation-only tuning budget.
+
+## 2. Data
+
+Elliptic Bitcoin dataset.
+
+| Item | Value |
+|---|---|
+| Transactions (nodes) | 203,769 |
+| Directed payment edges | 234,355 (100% connect transactions in the same timestep) |
+| Timesteps | 49 |
+| Features per transaction | 165 = 93 local + 72 aggregated (one-hop neighbourhood summaries) |
+| Labels | 4,545 illicit · 42,019 licit · 157,205 unknown (77%) |
+
+Unknown transactions are used as graph nodes but never contribute to the loss or the metrics.
+
+## 3. Protocol
+
+| Split | Timesteps | Nodes | Labeled (illicit) | Use |
+|---|---|---|---|---|
+| Train | 1–30 | 123,287 | 26,905 (2,954) | fitting; feature scaler fitted here only |
+| Validation | 31–34 | 12,978 | 2,989 (508) | early stopping, tuning (M2), decision threshold |
+| Test | 35–49 | 67,504 | 16,670 (1,083) | reported once, at the fixed validation threshold |
+
+- **Scaling:** `StandardScaler` fitted on train-period nodes only.
+- **Normalisation:** LayerNorm (per node) instead of BatchNorm, so that no statistic mixes nodes from different periods.
+- **Graph at inference:** each period uses only edges among nodes up to that period. On Elliptic this is numerically neutral, because every edge is within one timestep (bug RB-18 fixed and verified).
+- **Loss:** focal loss over labeled training nodes only.
+- **Threshold:** maximises validation F1 over [0.05, 0.95]; test metrics use that fixed threshold.
+- **Leakage tests:** production-level tests perturb test labels, test features and future edges and check that training-period outputs do not change (`mode_a_elliptic/tests/test_production_leakage.py`; coverage gaps listed as RB-25).
+
+Validation is used for early stopping, tuning and the threshold, so validation scores are optimistic. The test period is never used for any choice.
+
+## 4. Models
+
+| Name | Graph | Input | Description |
+|---|---|---|---|
+| LR-93 / LR-165 | no | 93 / 165 | logistic regression, balanced class weights |
+| RF-93 / RF-165 | no | 93 / 165 | random forest, balanced class weights |
+| MLP-93 / MLP-165 | no | 93 / 165 | 2-layer MLP with LayerNorm |
+| SparseGCN-93 / SparseGCN-165 | yes, symmetric | 93 / 165 | standard 2-layer GCN |
+| **HybridGCN-165** (proposed) | yes, symmetric | 165 | separate local (93) and aggregated (72) encoders → fusion with residual → 2 GCN layers with residual → classifier |
+| DirectedHybridGCN-165 | yes, directed | 165 | HybridGCN with separate incoming / outgoing / self weights |
+
+LR-93 and RF-93 are new in M2 (they complete the 93/165 grid; RB-23).
+
+## 5. Results
+
+### 5.1 M1: shared default settings (frozen)
+
+Five seeds (42, 123, 456, 789, 2026); max 100 epochs; lr 0.005; no per-model tuning. Test period ts 35–49. Mean ± sample SD over seeds.
+
+| Model | F1 (illicit) | Precision | Recall | PR-AUC | ROC-AUC |
+|---|---|---|---|---|---|
+| LR-165 | 0.313 ± 0.000 | 0.193 ± 0.000 | 0.825 ± 0.000 | 0.216 ± 0.000 | 0.859 ± 0.000 |
+| **RF-165** | **0.779 ± 0.011** | **0.844 ± 0.033** | **0.723 ± 0.006** | **0.789 ± 0.003** | **0.933 ± 0.003** |
+| MLP-93 | 0.726 ± 0.021 | 0.812 ± 0.113 | 0.666 ± 0.042 | 0.733 ± 0.018 | 0.892 ± 0.002 |
+| MLP-165 | 0.494 ± 0.030 | 0.479 ± 0.049 | 0.514 ± 0.024 | 0.387 ± 0.122 | 0.846 ± 0.018 |
+| SparseGCN-93 | 0.464 ± 0.041 | 0.416 ± 0.052 | 0.528 ± 0.037 | 0.409 ± 0.062 | 0.853 ± 0.024 |
+| SparseGCN-165 | 0.455 ± 0.098 | 0.551 ± 0.141 | 0.396 ± 0.095 | 0.426 ± 0.118 | 0.870 ± 0.014 |
+| HybridGCN-165 | 0.650 ± 0.064 | 0.802 ± 0.049 | 0.547 ± 0.069 | 0.671 ± 0.062 | 0.900 ± 0.016 |
+| DirectedHybridGCN-165 | 0.649 ± 0.035 | 0.772 ± 0.118 | 0.569 ± 0.042 | 0.676 ± 0.040 | 0.905 ± 0.008 |
+
+LR is deterministic, so its five seeds are one observation.
+
+**Paired PR-AUC difference, HybridGCN-165 minus the other model** (per-transaction bootstrap per seed; a sensitivity analysis only, because it ignores seed variance and dependence between transactions, RB-20):
+
+| Other model | Mean Δ PR-AUC | Seeds where HybridGCN is better |
+|---|---|---|
+| RF-165 | −0.118 | 0 / 5 |
+| MLP-93 | −0.062 | 0 / 5 |
+| SparseGCN-165 | +0.246 | 4 / 5 |
+| SparseGCN-93 | +0.263 | 5 / 5 |
+| MLP-165 | +0.284 | 5 / 5 |
+| DirectedHybridGCN-165 | −0.005 | 2 / 5 |
+
+### 5.2 M2: equal validation-only tuning budget
+
+Tuning protocol (pre-registered in `mode_a_elliptic/configs/m2_preregistration.yaml` before any run):
+
+- 20 random-search trials per configuration (trial 0 = M1 defaults), each the mean of tuning seeds 1001 and 1002, which are disjoint from the final seeds;
+- all six neural configurations receive the identical 20 trials;
+- selection metric: validation PR-AUC; ties go to fewer parameters;
+- test labels are set to −1 before tuning starts, and no test metric is computed during tuning;
+- the selected configurations are committed as a lock file before any test evaluation (commit `3a653f5`; the final run verified it as committed and unchanged).
+
+**Test results with the locked settings.** Ten seeds: 42, 123, 456, 789, 2026, 17, 271, 828, 1729, 31415. Test period ts 35–49, fixed validation threshold. Mean ± sample SD.
+
+| Model | F1 (illicit) | Precision | Recall | PR-AUC | ROC-AUC |
+|---|---|---|---|---|---|
+| **RF-165** | **0.773 ± 0.019** | 0.828 ± 0.048 | **0.726 ± 0.004** | **0.791 ± 0.002** | **0.934 ± 0.003** |
+| RF-93 | 0.767 ± 0.010 | 0.823 ± 0.029 | 0.719 ± 0.006 | 0.783 ± 0.000 | 0.906 ± 0.001 |
+| MLP-93 | 0.731 ± 0.023 | 0.812 ± 0.098 | 0.674 ± 0.047 | 0.737 ± 0.008 | 0.892 ± 0.002 |
+| DirectedHybridGCN-165 | 0.671 ± 0.020 | **0.898 ± 0.043** | 0.537 ± 0.026 | 0.683 ± 0.015 | 0.898 ± 0.012 |
+| HybridGCN-165 | 0.665 ± 0.067 | 0.766 ± 0.077 | 0.592 ± 0.075 | 0.668 ± 0.068 | 0.880 ± 0.015 |
+| SparseGCN-165 | 0.505 ± 0.047 | 0.572 ± 0.100 | 0.459 ± 0.032 | 0.476 ± 0.093 | 0.873 ± 0.005 |
+| SparseGCN-93 | 0.481 ± 0.026 | 0.443 ± 0.072 | 0.546 ± 0.067 | 0.438 ± 0.071 | 0.860 ± 0.012 |
+| MLP-165 | 0.491 ± 0.028 | 0.478 ± 0.036 | 0.508 ± 0.042 | 0.360 ± 0.097 | 0.860 ± 0.018 |
+| LR-165 | 0.397 ± 0.000 | 0.272 ± 0.000 | 0.735 ± 0.000 | 0.259 ± 0.000 | 0.879 ± 0.000 |
+| LR-93 | 0.484 ± 0.000 | 0.377 ± 0.000 | 0.676 ± 0.000 | 0.243 ± 0.000 | 0.863 ± 0.000 |
+
+Per-seed PR-AUC range: RF-165 0.789–0.794, MLP-93 0.718–0.744, DirectedHybridGCN-165 0.662–0.710, HybridGCN-165 **0.509–0.708**. HybridGCN is by far the least stable model across seeds.
+
+**Selected hyperparameters** (`selected_configs.json`; validation PR-AUC is optimistic because the same split was used to choose):
+
+| Config | Trial | Hyperparameters | Val PR-AUC selected | Val PR-AUC M1 default |
+|---|---|---|---|---|
+| LR-93 | 16 | C=63.2 | 0.860 | 0.742 |
+| LR-165 | 17 | C=70.1 | 0.831 | 0.670 |
+| RF-93 | 1 | 500 trees, max_depth 30, sqrt, leaf 1 | 0.992 | 0.992 |
+| RF-165 | 9 | 300 trees, max_depth 30, sqrt, leaf 1 | 0.993 | 0.992 |
+| MLP-93 | 16 | hidden 128, dropout 0.5, lr 0.0036, wd 9e-5, α 0.75, γ 0, patience 15 | 0.962 | 0.962 |
+| MLP-165 | 1 | hidden 32, dropout 0.2, lr 0.0074, wd 1.2e-4, α 0.75, γ 0, patience 25 | 0.941 | 0.906 |
+| SparseGCN-93 | 12 | hidden 64, dropout 0, lr 0.0134, wd 4.4e-4, α 0.75, γ 0, patience 15 | 0.875 | 0.795 |
+| SparseGCN-165 | 4 | hidden 64, dropout 0.3, lr 0.0125, wd 1.2e-4, α 0.9, γ 0, patience 15 | 0.870 | 0.750 |
+| HybridGCN-165 | 17 | hidden 32, dropout 0.3, lr 0.0288, wd 6e-5, α 0.5, γ 0, patience 10 | 0.941 | 0.789 |
+| DirectedHybridGCN-165 | 1 | hidden 32, dropout 0.2, lr 0.0074, wd 1.2e-4, α 0.75, γ 0, patience 25 | 0.979 | 0.962 |
+
+Every neural configuration selected focal γ = 0, which makes the focal loss an α-weighted cross-entropy.
+
+**Cost** (`stats.md`, cost table): parameters RF-165 208,360 tree nodes (not comparable), MLP-93 20,802, DirectedHybridGCN 14,018, SparseGCN-165 10,882, HybridGCN 9,922. After tuning, HybridGCN has *fewer* parameters than SparseGCN-165, so its advantage over SparseGCN in M2 is not a capacity effect. This does not hold for M1, where the M1 caveat applies. Mean wall time per final run on CPU: RF-165 10.5 s, HybridGCN 74 s, DirectedHybridGCN 195 s, MLP-93 130 s.
+
+**Selected epochs.** Runs that used all 100 epochs, from the final runs: MLP-93 9/10, MLP-165 8/10, DirectedHybridGCN 8/10, SparseGCN-165 7/10, SparseGCN-93 3/10, HybridGCN 0/10. During tuning, the share of trials whose best epoch was 100 was MLP-93 11/40, MLP-165 4/40, SparseGCN-93 13/40 and SparseGCN-165 3/40. Several configurations were therefore probably still improving at the epoch cap, which the pre-registration fixed at 100. HybridGCN instead stopped early, with best epochs between 3 and 65. It has the largest selected learning rate (0.029) and the highest threshold variance across seeds (0.47 ± 0.22). Together these explain its seed instability.
+
+**Validation–test gap.** Validation PR-AUC for the selected settings was RF-165 0.993, DirectedHybridGCN 0.979, MLP-93 0.962 and HybridGCN 0.941. Test PR-AUC was 0.791, 0.683, 0.737 and 0.668. The validation ranking does not predict the test ranking well, which is what one expects when ts 31–34 differs from ts 35–49 and from the collapse after ts 43.
+
+### 5.3 M2: pre-declared primary comparisons
+
+Two-sided exact Wilcoxon signed-rank test over the 10 seed-paired differences, Holm-corrected across the four comparisons, separately for PR-AUC and F1; α = 0.05. With n = 10 the smallest attainable p is 0.002 (0.0078 after Holm), reached only when all 10 differences have the same sign. Bootstrap = hierarchical (seeds × whole test timesteps, 2,000 resamples).
+
+| Comparison (a − b) | Δ PR-AUC (a better) | p (Holm) | Bootstrap 95% CI | Δ F1 (a better) | p (Holm) | Bootstrap 95% CI |
+|---|---|---|---|---|---|---|
+| HybridGCN-165 − RF-165 | −0.123 (0/10) | **0.008** | [−0.194, −0.072] | −0.109 (0/10) | **0.008** | [−0.173, −0.046] |
+| HybridGCN-165 − MLP-93 | −0.069 (0/10) | **0.008** | [−0.139, −0.002] | −0.067 (0/10) | **0.008** | [−0.129, −0.006] |
+| HybridGCN-165 − SparseGCN-165 | +0.192 (10/10) | **0.008** | [+0.100, +0.286] | +0.159 (10/10) | **0.008** | [+0.097, +0.229] |
+| DirectedHybridGCN-165 − HybridGCN-165 | +0.015 (3/10) | 0.49 | [−0.078, +0.088] | +0.006 (3/10) | 0.49 | [−0.084, +0.079] |
+
+- **HybridGCN is significantly worse than RF-165 and than MLP-93** on both metrics. It loses on every seed, and both bootstrap intervals exclude 0. The MLP-93 interval comes close to 0 (upper bound −0.002 for PR-AUC).
+- **HybridGCN is significantly better than SparseGCN-165** on both metrics: it wins on every seed, and the intervals are well clear of 0.
+- **Directed vs undirected: no significant difference.** "Directed is better on 3/10 seeds" counts strict wins; the mean difference is near 0.
+
+The M1-style transaction-level bootstrap (sensitivity analysis only) agrees: its interval excludes 0 against HybridGCN on 10/10 seeds vs RF-165 and on 9/10 vs MLP-93, and in HybridGCN's favour on 10/10 seeds vs SparseGCN-165.
+
+Exploratory comparisons (unadjusted; `stats.md`):
+
+- HybridGCN beats LR-93, LR-165, MLP-165 and SparseGCN-93 on 10/10 seeds, and loses to RF-93 on 10/10.
+- Aggregated features: they hurt the MLP (MLP-165 − MLP-93: PR-AUC −0.377, 0/10 seeds). They give RF a small, consistent PR-AUC gain (+0.009, 10/10). For SparseGCN they make no consistent difference (5/10).
+
+### 5.4 M1 vs M2
+
+| Model | M1 F1 | M2 F1 (10 seeds) | M1 PR-AUC | M2 PR-AUC (M1 seeds) | M2 PR-AUC (10 seeds) |
+|---|---|---|---|---|---|
+| RF-165 | 0.779 | 0.773 | 0.789 | 0.791 | 0.791 |
+| RF-93 | – | 0.767 | – | 0.783 | 0.783 |
+| MLP-93 | 0.726 | 0.731 | 0.733 | 0.735 | 0.737 |
+| DirectedHybridGCN-165 | 0.649 | 0.671 | 0.676 | 0.685 | 0.683 |
+| HybridGCN-165 | 0.650 | 0.665 | 0.671 | 0.701 | 0.668 |
+| SparseGCN-165 | 0.455 | 0.505 | 0.426 | 0.540 | 0.476 |
+| SparseGCN-93 | 0.464 | 0.481 | 0.409 | 0.427 | 0.438 |
+| MLP-165 | 0.494 | 0.491 | 0.387 | 0.406 | 0.360 |
+| LR-165 | 0.313 | 0.397 | 0.216 | 0.259 | 0.259 |
+| LR-93 | – | 0.484 | – | 0.243 | 0.243 |
+
+- **Tuning did not change the ranking.** RF > MLP-93 > the Hybrid variants > plain GCNs ≈ MLP-165 > LR, as in M1.
+- Tuning helped the weak models most: SparseGCN-165 PR-AUC +0.05 and LR-165 +0.04. On the 10 seeds it barely moved the strong ones: RF-165 +0.002, MLP-93 +0.004, HybridGCN −0.003, Directed +0.007.
+- The M1 conclusion was therefore not an artefact of default settings that happened to suit the tabular models.
+
+## 6. Detection over time
+
+M2 mean F1 per test timestep (tuned models, 10 seeds):
+
+| Model | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48 | 49 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| RF-165 | 0.96 | 0.82 | 0.78 | 0.92 | 0.89 | 0.76 | 0.94 | 0.85 | 0.00 | 0.03 | 0.00 | 0.16 | 0.00 | 0.00 | 0.03 |
+| MLP-93 | 0.94 | 0.79 | 0.69 | 0.89 | 0.84 | 0.63 | 0.85 | 0.81 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| HybridGCN-165 | 0.82 | 0.56 | 0.71 | 0.73 | 0.78 | 0.60 | 0.75 | 0.81 | 0.00 | 0.00 | 0.00 | 0.02 | 0.00 | 0.05 | 0.01 |
+| DirectedHybridGCN-165 | 0.92 | 0.70 | 0.67 | 0.75 | 0.58 | 0.58 | 0.58 | 0.83 | 0.00 | 0.02 | 0.00 | 0.08 | 0.00 | 0.00 | 0.00 |
+| SparseGCN-165 | 0.73 | 0.24 | 0.49 | 0.51 | 0.50 | 0.45 | 0.45 | 0.69 | 0.00 | 0.03 | 0.00 | 0.24 | 0.00 | 0.01 | 0.00 |
+| *illicit / labeled* | 182/1341 | 33/1708 | 40/498 | 111/756 | 81/1183 | 112/1211 | 116/1132 | 239/2154 | 24/1370 | 24/1591 | 5/1221 | 2/712 | 22/846 | 36/471 | 56/476 |
+
+Early (ts 35–42) vs late (ts 43–49) windows (evaluation only, never used for selection):
+
+| Model | F1 early | F1 late | PR-AUC early | PR-AUC late | Recall late |
+|---|---|---|---|---|---|
+| RF-165 | 0.882 ± 0.012 | 0.023 ± 0.003 | 0.914 | 0.044 | 0.018 |
+| MLP-93 | 0.827 ± 0.020 | 0.001 ± 0.003 | 0.877 | 0.024 | 0.001 |
+| HybridGCN-165 | 0.756 ± 0.062 | 0.011 ± 0.007 | 0.801 | 0.028 | 0.008 |
+| DirectedHybridGCN-165 | 0.754 ± 0.020 | 0.006 ± 0.009 | 0.796 | 0.049 | 0.004 |
+| SparseGCN-165 | 0.568 ± 0.052 | 0.013 ± 0.006 | 0.557 | 0.055 | 0.009 |
+
+- **Every model fails from timestep 43 onward, tuned or not.** These timesteps hold 169 of the 1,083 test illicit transactions (15.6%). Late-window recall is below 2% for every model.
+- Tuning on ts 31–34 did not change the late-period behaviour. This was expected: no choice could see ts 43–49.
+- Before the collapse (ts 35–42) RF-165 reaches F1 0.88 and PR-AUC 0.91, so the whole-test-period numbers combine a good early period with a near-zero late period.
+- The illicit share drops from 11.1% at ts 42 to 1.8% at ts 43. Values at ts 45–46 rest on 5 and 2 positives and cannot be interpreted.
+- The literature attributes this to a dark-market shutdown around ts 43. That attribution is reported, not verified here. These results do not establish concept drift (a change in P(y | x)) or its cause. `stats.md` adds a descriptive feature-shift table per timestep, which is also not a causal test.
+
+## 7. Explainability
+
+Case reports for the three highest-scoring test transactions of the M2 HybridGCN-165 (seed 42), in `outputs/mode_a/runs/m2_final_20261116/explain_cases/`:
+
+- Method: Integrated Gradients (32 steps, zero baseline in standardised space).
+- 2-hop fund-flow subgraph.
+- Perturbation check: mask the top-5 attributed features to the training mean and re-score.
+
+| txId | ts | P(illicit) | Threshold | Ground truth | Top-5 attributed features | Subgraph | After masking top 5 |
+|---|---|---|---|---|---|---|---|
+| 68982016 | 35 | 0.975 | 0.571 | illicit | local 89, 52, 54, 51, 90 | 3 nodes, 0 in / 1 out | 0.701 |
+| 68984781 | 35 | 0.975 | 0.571 | illicit | local 89, 52, 54, 51, 90 | 3 nodes, 0 in / 1 out | 0.693 |
+| 68957072 | 35 | 0.975 | 0.571 | illicit | local 89, 52, 54, 51, 90 | 3 nodes, 0 in / 1 out | 0.693 |
+
+- All three are true positives. Their scores are reproduced exactly from the saved checkpoint and match the saved predictions.
+- Masking the five top features lowers the probability by about 0.27 in each case. The model is genuinely sensitive to these features, but the prediction stays above the threshold, so the decision does not rest on these five alone.
+- The three cases are near-identical: same timestep, same top features, same small subgraph shape. The top of the ranking is one family of very similar transactions, not three independent findings. A thesis case study should therefore also pick cases from different score bands and timesteps.
+- All top attributions are *local* features. In these cases the graph part contributes little to the decision, which is consistent with the discussion below.
+
+Wording constraint: attributions describe model sensitivity, not causation, and a high score is a lead for investigation, not evidence of crime. The features are anonymised, so "local feature 89" has no known real-world meaning. Earlier documents described these reports as "court-admissible"; that claim is withdrawn (RB-12).
+
+## 8. M3: structural pattern features (165 + 8)
+
+**Question.** Do forensic-style graph patterns help? The 8 features are computed from the edge list only (`mode_a_elliptic/structural_features.py`; no labels, addresses or amounts):
+
+- log in-degree and log out-degree;
+- fan-in (sweep-like);
+- fan-out;
+- chain hop and chain length (peeling-chain-like);
+- split-and-rejoin (wash-like proxy);
+- 2-hop sources.
+
+Tests check hand-computed values, row alignment under node relabelling, the absence of label input, and that later timesteps cannot change earlier features. These are **shape-based proxies**: without amounts, a chain hop cannot be confirmed as a peeling step. M3 replaces the invalid 13-column bridge (RB-03).
+
+**Protocol.**
+
+- Pre-registered and committed before any primary M3 run.
+- Hyperparameters are **not re-tuned**: each M3 configuration uses the locked M2 settings of its counterpart, on the same 10 seeds, so the feature set is the only difference.
+- The 165-feature counterparts are the M2 final runs, which are bit-identically reproducible.
+- Disclosure: a smoke test showed the test metrics of the secondary configuration RF-8 before the commit; nothing was changed afterwards.
+
+**Training-period exploration** (ts 1–30; validation and test labels not read; `m3_explore_20261116`):
+
+| Feature | Illicit | Licit | Illicit / licit | Max abs corr with the 165 |
+|---|---|---|---|---|
+| in-degree (mean count) | 1.180 | 1.821 | 0.65 | 0.25 |
+| out-degree (mean count) | 0.757 | 1.146 | 0.66 | 0.19 |
+| fan-in (share) | 0.018 | 0.091 | 0.20 | 0.25 |
+| fan-out (share) | 0.000 | 0.031 | 0.00 | 0.26 |
+| chain hop (share) | 0.381 | 0.195 | 1.95 | 0.20 |
+| chain length (mean) | 1.511 | 0.488 | 3.10 | 0.25 |
+| split-rejoin (share) | 0.001 | 0.007 | 0.09 | 0.12 |
+| 2-hop sources (mean count) | 0.698 | 1.613 | 0.43 | 0.16 |
+
+In training data, illicit transactions are about twice as often chain hops and sit in about three times longer chains. Fan-in, fan-out and split-rejoin shapes are *rarer* among illicit transactions. No feature correlates linearly with any existing feature above 0.26.
+
+**Test results** (10 seeds, mean ± SD):
+
+| Model | Features | F1 | PR-AUC |
+|---|---|---|---|
+| RF-165 (M2) | 165 | 0.773 ± 0.019 | 0.791 ± 0.002 |
+| RF-173 | 165 + 8 | 0.779 ± 0.019 | 0.791 ± 0.002 |
+| RF-93 (M2) | 93 | 0.767 ± 0.010 | 0.783 ± 0.000 |
+| RF-101 | 93 + 8 | 0.778 ± 0.010 | 0.783 ± 0.000 |
+| MLP-93 (M2) | 93 | 0.731 ± 0.023 | 0.737 ± 0.008 |
+| MLP-101 | 93 + 8 | 0.749 ± 0.036 | 0.720 ± 0.036 |
+| HybridGCN-165 (M2) | 165 | 0.665 ± 0.067 | 0.668 ± 0.068 |
+| HybridGCN-173 | 165 + 8 | 0.667 ± 0.060 | 0.676 ± 0.059 |
+| RF-8 | 8 only | 0.174 ± 0.002 | 0.100 ± 0.000 |
+
+**Pre-declared comparisons** (exact Wilcoxon, Holm over 3 comparisons per metric; hierarchical bootstrap):
+
+| Comparison (a − b) | Δ PR-AUC (a better) | p (Holm) | 95% CI | Δ F1 (a better) | p (Holm) | 95% CI |
+|---|---|---|---|---|---|---|
+| RF-173 − RF-165 | −0.001 (4/10) | 0.83 | [−0.003, +0.001] | +0.006 (7/10) | 0.86 | [−0.008, +0.024] |
+| HybridGCN-173 − HybridGCN-165 | +0.008 (6/10) | 0.83 | [−0.039, +0.060] | +0.002 (6/10) | 0.86 | [−0.052, +0.048] |
+| MLP-101 − MLP-93 | −0.017 (4/10) | 0.83 | [−0.051, +0.007] | +0.018 (8/10) | 0.58 | [−0.017, +0.056] |
+
+- **No significant effect for any model on either metric.** Under the pre-registered decision rule, the structural features do not help.
+- The 8 features alone are weak. RF-8 reaches PR-AUC 0.10, against a test illicit share of 6.5%, and ROC-AUC 0.67.
+- Exploratory, unadjusted results:
+  - RF-101 − RF-93 F1: +0.011, 9/10 seeds, p = 0.049. A small hint, not a finding (unadjusted, one of six exploratory tests).
+  - RF-173 still beats HybridGCN-173 on 10/10 seeds, so the M2 ranking is unchanged.
+- No improvement after ts 43: late-window F1 is at most 0.025 for every M3 model.
+
+**Interpretation.** The chain-like shapes are clearly more common among illicit transactions in the training data, yet adding them does not improve detection. The most likely reason is that the information is already present, non-linearly, in the 165 Elliptic features, especially the 72 aggregated neighbourhood features, and in what message passing provides. This fits the M2 observation that graph structure adds little on Elliptic. It is an interpretation, not a tested mechanism.
+
+**Reproducibility.** A retrain of seed 42 for all five M3 configurations reproduces the saved predictions bit-identically (max abs diff 0.0 for every configuration; `outputs/mode_a/runs/m3_final_20261116/verify_retrain.json`).
+
+## 9. Discussion
+
+### What the evidence supports (M1 and M2 agree)
+
+1. **RF on all 165 features is the best and most stable detector.** M2: F1 0.773 ± 0.019, PR-AUC 0.791 ± 0.002, seed range 0.789–0.794.
+2. **HybridGCN does not beat the strongest tabular models.** It is significantly below RF-165 and MLP-93 on both metrics after equal tuning (0/10 seeds, Holm p = 0.008).
+3. **The dual-encoder design clearly improves on a plain GCN.** HybridGCN beats SparseGCN-165 on every seed: ΔPR-AUC +0.19, Holm p = 0.008, bootstrap CI [+0.10, +0.29]. In M2 this holds with fewer parameters (9,922 vs 10,882), so it is not just extra capacity.
+4. **Edge direction gives no benefit** (Directed − Hybrid: Holm p = 0.49). It does make the model more stable: PR-AUC SD 0.015 vs 0.068.
+5. **Aggregated features hurt a plain MLP and help RF only slightly.**
+6. **Equal tuning did not change the ranking.** The M1 conclusion is robust to tuning effort.
+7. **No model survives the ts 43 change.**
+8. **Forensic-style structural features (M3) give no significant improvement** to RF, MLP or HybridGCN, although chain-like shapes are more common among illicit training transactions.
+
+Plausible reasons why the graph adds little, both hypotheses not tested here:
+
+- The 72 aggregated features already summarise each transaction's one-hop neighbourhood, so one or two rounds of message passing repeat information the tabular models already have.
+- Tree ensembles handle the heavy-tailed, anonymised features well.
+
+The explainability cases point the same way: the top HybridGCN decisions are driven by local features.
+
+### Answer to the research question
+
+No. Under a leakage-audited, pre-registered, equal-budget protocol on Elliptic, the proposed HybridGCN detects illicit transactions significantly better than a plain GCN, but significantly worse than a random forest and a tuned MLP. It is also the least stable model across seeds. The contribution of the work is therefore:
+
+- the validated, leakage-safe evaluation protocol;
+- an honest negative result for graph learning on this benchmark;
+- a positive result for the dual-encoder design *within* GNNs.
+
+It is not a new state-of-the-art detector.
+
+## 10. Limitations
+
+- One dataset and one temporal split.
+- Validation (ts 31–34) is used for early stopping, tuning and the threshold, so validation scores are optimistic (section 5.2: validation 0.94–0.99 vs test 0.67–0.79).
+- Edges are intra-timestep, so the graph allows within-timestep lookahead by construction. This is inherent to Elliptic.
+- Capacity is not matched across architectures (RB-23). M2 reports parameter counts but does not equalise them.
+- The 100-epoch cap was reached by most MLP, SparseGCN-165 and DirectedHybridGCN final runs. A higher cap might help them; the pre-registration fixed 100.
+- Only 10 seeds, so the smallest attainable Holm-adjusted p is 0.0078. The tests show consistent direction, not effect size; effect sizes are the mean differences and bootstrap intervals.
+- The bootstrap uses 15 test timesteps, 7 of them almost signal-free, so its intervals are wide and depend on the collapse.
+- M3 reuses the M2 hyperparameters instead of re-tuning with the new features; a re-tuned model might use them better.
+- Leakage tests do not yet cover every runner at full benchmark settings (RB-25). The old ablation script is broken (RB-16) and superseded by the M1 feature-matched grid.
+- **Reproducibility (RB-22):**
+  - All 100 saved checkpoints were reloaded and re-scored. Test and validation probabilities, thresholds and metric thresholds are bit-identical (max abs diff 0.0), and the refitted scaler is identical.
+  - From-scratch retrain of seed 42 for all 10 configurations (`outputs/mode_a/runs/m2_repro_retrain_20261116_065325/`): predictions are bit-identical to the final run (max abs diff 0.0 for every configuration). The pipeline is deterministic on this machine and software stack; other hardware or library versions were not tested.
+
+## 11. Claims checklist for the thesis
+
+| Claim | Allowed? |
+|---|---|
+| The protocol is free of test-label, future-feature and future-edge leakage (as tested) | ✅ |
+| The M2 selection was fixed and committed before any test result existed | ✅ |
+| RF-165 is the best model, with default and with tuned settings | ✅ |
+| HybridGCN is significantly better than a plain GCN (SparseGCN-165) | ✅ (Holm p = 0.008, 10/10 seeds) |
+| HybridGCN is significantly worse than RF-165 and MLP-93 | ✅ (Holm p = 0.008, 0/10 seeds) |
+| HybridGCN is the best detector | ❌ |
+| Graph learning beats traditional ML on Elliptic | ❌ (the opposite was found) |
+| Edge direction helps | ❌ (no significant difference) |
+| Tuning changes the conclusions | ❌ (ranking unchanged) |
+| All models fail after ts 43 | ✅ |
+| The ts 43 failure is caused by the dark-market shutdown | ❌ (literature attribution only) |
+| Saved results are exactly reproducible from the checkpoints | ✅ |
+| Forensic-style structural features (fan-in, chain, split-rejoin) improve detection | ❌ (no significant effect, M3) |
+| Chain-like shapes are more common among illicit transactions (training period) | ✅ (descriptive) |
+| Mode A detects sweeps, peeling chains or wash trading | ❌ (no addresses or amounts in Elliptic; the M3 features are proxies) |
+| Explanations are legal evidence | ❌ |
