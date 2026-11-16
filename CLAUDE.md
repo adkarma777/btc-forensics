@@ -68,7 +68,8 @@ archive/                         inactive, preserved material (archive/README.md
 3. **Layer Normalization vs Batch Normalization:**
    - Do NOT use `nn.BatchNorm1d` on the full graph. Monolithic BatchNorm leaks future node statistics into past node representations. Always use `nn.LayerNorm(hidden_dim)`.
 4. **165 Numerical Features:**
-   - The feature CSV contains 167 columns: column 0 is `txId`, column 1 is `timestep`. Exactly 165 features (93 local, 72 aggregated) must be used as numerical inputs.
+   - The feature CSV contains 167 columns: column 0 is `txId`, column 1 is `timestep`. Exactly 165 features (93 local, 72 aggregated) must be used as numerical inputs for the main benchmark (M1, M2, M4); `txId` and `timestep` are never inputs.
+   - Exception: a pre-registered extension may append derived features, provided they are computed without labels, are row-aligned and leakage-tested, and are reported as a separate, clearly labelled experiment. Currently only M3 (`mode_a_elliptic/structural_features.py`, 165 + 8 edge-list features). The invalid 178-D bridge (RB-03) never qualifies.
 5. **Masking Unknown Nodes:**
    - Unknown transactions (`class == -1`) must never contribute to supervised cross-entropy or focal losses.
 

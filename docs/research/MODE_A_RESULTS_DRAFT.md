@@ -9,6 +9,7 @@
 - M2 statistics: `outputs/mode_a/runs/m2_stats_20261116/stats.{json,md}`.
 - Reproducibility: `outputs/mode_a/runs/m2_repro_reload_20261116_064341/` and the retrain check (section 10).
 - M3 (structural pattern features): pre-registration `mode_a_elliptic/configs/m3_preregistration.yaml` (commit `c5783cf`), exploration `outputs/mode_a/runs/m3_explore_20261116/`, final `outputs/mode_a/runs/m3_final_20261116/`, statistics `outputs/mode_a/runs/m3_stats_20261116/`.
+- M4 (score-level ensembles): pre-registration `mode_a_elliptic/configs/m4_preregistration.yaml` (commit `3f608e9`), results `outputs/mode_a/runs/m4_ensemble_20261116/`.
 
 **Rule for this document:** a claim appears here only if the saved artifacts support it. Claims ruled out by the M1 verification (section 12.10) are not made: superiority of HybridGCN or of graph learning, statistical significance beyond the stated tests, and any causal explanation of the temporal drift.
 
@@ -307,7 +308,45 @@ In training data, illicit transactions are about twice as often chain hops and s
 
 **Reproducibility.** A retrain of seed 42 for all five M3 configurations reproduces the saved predictions bit-identically (max abs diff 0.0 for every configuration; `outputs/mode_a/runs/m3_final_20261116/verify_retrain.json`).
 
-## 9. Discussion
+## 9. M4: HybridGCN + random forest ensembles
+
+**Origin (disclosed).** M4 was conceived *after* the M2 results showed RF-165 beating HybridGCN-165, so the idea is post hoc. The analysis plan was committed before any ensemble metric was computed (commit `3f608e9`).
+
+**Method.** No training. Per seed, the ensemble probability is the mean of the members' saved M2 final probabilities (validation and test). The threshold is re-derived on validation exactly as in M2. Ensembles:
+
+- HybridGCN-165 + RF-165;
+- MLP-93 + RF-165 (control: a non-graph partner);
+- DirectedHybridGCN-165 + RF-165;
+- HybridGCN + RF with the weight chosen on validation (secondary).
+
+**Test results** (10 seeds, mean ± SD):
+
+| Model | F1 | PR-AUC | Precision | Recall |
+|---|---|---|---|---|
+| RF-165 (M2) | 0.773 ± 0.019 | **0.791 ± 0.002** | 0.828 | 0.726 |
+| ENS HybridGCN + RF | 0.789 ± 0.011 | 0.785 ± 0.004 | 0.919 | 0.693 |
+| ENS MLP + RF | **0.809 ± 0.007** | 0.779 ± 0.001 | 0.939 | 0.711 |
+| ENS DirectedHybridGCN + RF | 0.725 ± 0.015 | 0.767 ± 0.008 | 0.919 | 0.600 |
+| ENS HybridGCN + RF, validation weight | 0.785 ± 0.017 | 0.792 ± 0.002 | 0.855 | 0.727 |
+| HybridGCN-165 (M2) | 0.665 ± 0.067 | 0.668 ± 0.068 | 0.766 | 0.592 |
+
+**Pre-declared comparisons** (exact Wilcoxon, Holm over 2 comparisons per metric; hierarchical bootstrap):
+
+| Comparison (a − b) | Δ PR-AUC (a better) | p (Holm) | 95% CI | Δ F1 (a better) | p (Holm) | 95% CI |
+|---|---|---|---|---|---|---|
+| ENS Hybrid+RF − RF-165 | **−0.007** (2/10) | **0.010** | [−0.015, −0.001] | +0.016 (7/10) | 0.065 | [−0.006, +0.046] |
+| ENS Hybrid+RF − ENS MLP+RF | +0.005 (9/10) | 0.008 | [−0.005, +0.018] | **−0.020** (0/10) | **0.004** | [−0.038, −0.005] |
+
+**What this shows.**
+
+- **Adding HybridGCN to the random forest does not beat the random forest.** PR-AUC is slightly but significantly *lower* (−0.007). F1 is higher but not significantly (p = 0.065). Under the pre-registered decision rule, there is **no significant improvement**.
+- **The graph partner is not better than a non-graph partner.** Against the MLP + RF control, HybridGCN + RF has slightly higher PR-AUC (Wilcoxon significant, but the timestep bootstrap interval includes 0) and significantly lower F1. There is no consistent graph-specific benefit.
+- When the HybridGCN weight is chosen on validation, it is 0.0–0.2 on every seed, so validation itself gives the graph model little weight. That ensemble ends up essentially equal to RF-165 (PR-AUC +0.001, n.s.).
+- Ensembling mainly raises precision (0.92–0.94 vs 0.83) at a small cost in recall. Exploratory, unadjusted: MLP + RF has the highest F1 of any model in the study (0.809, 10/10 seeds above RF-165), but lower PR-AUC. This is a lead for future work, not a confirmed finding.
+- Ensembling makes HybridGCN itself much better and stable (+0.12 PR-AUC), but only because the random forest carries the signal.
+- No ensemble survives the ts 43 change (late-window F1 ≤ 0.025).
+
+## 10. Discussion
 
 ### What the evidence supports (M1 and M2 agree)
 
@@ -319,6 +358,7 @@ In training data, illicit transactions are about twice as often chain hops and s
 6. **Equal tuning did not change the ranking.** The M1 conclusion is robust to tuning effort.
 7. **No model survives the ts 43 change.**
 8. **Forensic-style structural features (M3) give no significant improvement** to RF, MLP or HybridGCN, although chain-like shapes are more common among illicit training transactions.
+9. **Combining HybridGCN with the random forest (M4) does not beat the random forest alone** (PR-AUC −0.007, significant; F1 +0.016, not significant), and the validation-chosen HybridGCN weight is 0–0.2.
 
 Plausible reasons why the graph adds little, both hypotheses not tested here:
 
@@ -337,7 +377,7 @@ No. Under a leakage-audited, pre-registered, equal-budget protocol on Elliptic, 
 
 It is not a new state-of-the-art detector.
 
-## 10. Limitations
+## 11. Limitations
 
 - One dataset and one temporal split.
 - Validation (ts 31–34) is used for early stopping, tuning and the threshold, so validation scores are optimistic (section 5.2: validation 0.94–0.99 vs test 0.67–0.79).
@@ -346,13 +386,14 @@ It is not a new state-of-the-art detector.
 - The 100-epoch cap was reached by most MLP, SparseGCN-165 and DirectedHybridGCN final runs. A higher cap might help them; the pre-registration fixed 100.
 - Only 10 seeds, so the smallest attainable Holm-adjusted p is 0.0078. The tests show consistent direction, not effect size; effect sizes are the mean differences and bootstrap intervals.
 - The bootstrap uses 15 test timesteps, 7 of them almost signal-free, so its intervals are wide and depend on the collapse.
+- M4 was conceived after seeing the M2 results (disclosed); its analysis plan was fixed before computing it.
 - M3 reuses the M2 hyperparameters instead of re-tuning with the new features; a re-tuned model might use them better.
 - Leakage tests do not yet cover every runner at full benchmark settings (RB-25). The old ablation script is broken (RB-16) and superseded by the M1 feature-matched grid.
 - **Reproducibility (RB-22):**
   - All 100 saved checkpoints were reloaded and re-scored. Test and validation probabilities, thresholds and metric thresholds are bit-identical (max abs diff 0.0), and the refitted scaler is identical.
   - From-scratch retrain of seed 42 for all 10 configurations (`outputs/mode_a/runs/m2_repro_retrain_20261116_065325/`): predictions are bit-identical to the final run (max abs diff 0.0 for every configuration). The pipeline is deterministic on this machine and software stack; other hardware or library versions were not tested.
 
-## 11. Claims checklist for the thesis
+## 12. Claims checklist for the thesis
 
 | Claim | Allowed? |
 |---|---|
@@ -371,4 +412,5 @@ It is not a new state-of-the-art detector.
 | Forensic-style structural features (fan-in, chain, split-rejoin) improve detection | ❌ (no significant effect, M3) |
 | Chain-like shapes are more common among illicit transactions (training period) | ✅ (descriptive) |
 | Mode A detects sweeps, peeling chains or wash trading | ❌ (no addresses or amounts in Elliptic; the M3 features are proxies) |
+| A HybridGCN + RF ensemble beats the random forest | ❌ (M4: PR-AUC slightly lower, F1 gain not significant) |
 | Explanations are legal evidence | ❌ |

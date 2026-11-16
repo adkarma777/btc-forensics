@@ -259,7 +259,8 @@ def _footer(canvas, doc):
 
 def build(stats: Dict[str, Any], tune: Dict[str, Any], m1: Dict[str, Any], repro: Optional[Dict[str, Any]],
           cases: Optional[Dict[str, Any]], text: Dict[str, str], out: str,
-          m3: Optional[Dict[str, Any]] = None, m3x: Optional[Dict[str, Any]] = None) -> None:
+          m3: Optional[Dict[str, Any]] = None, m3x: Optional[Dict[str, Any]] = None,
+          m4: Optional[Dict[str, Any]] = None) -> None:
     S = stats["summary"]
     cfgs = list(S)
     seeds = stats["seeds"]
@@ -279,7 +280,7 @@ def build(stats: Dict[str, Any], tune: Dict[str, Any], m1: Dict[str, Any], repro
               Spacer(1, 0.8 * cm)]
     toc = ["1. The goal in one page", "2. The data (Elliptic)", "3. The pipeline, step by step",
            "4. Leakage protection: why the numbers can be trusted", "5. The models", "6. The experiments: M1 and M2",
-           "7. Results", "8. Detection over time: the timestep 43 collapse", "9. M3: forensic-style structural features", "10. Reproducibility",
+           "7. Results", "8. Detection over time: the timestep 43 collapse", "9. Follow-up experiments: M3 features, M4 ensembles", "10. Reproducibility",
            "11. Explainability", "12. Mode B: rule-based UTXO forensics", "13. Honest conclusions and limitations",
            "14. Project structure and how to run everything", "15. Likely examiner questions", "16. Glossary"]
     story += [P("<b>Contents</b>", H3)] + [P(t, SMALL) for t in toc] + [PageBreak()]
@@ -543,7 +544,7 @@ def build(stats: Dict[str, Any], tune: Dict[str, Any], m1: Dict[str, Any], repro
             pr.append([f"{r['a']} - {r['b']}", r["metric"].replace("pr_auc", "PR-AUC").replace("f1", "F1"),
                        f"{r['mean_diff']:+.3f} ± {r['sd_diff']:.3f}", f"{r['a_better_seeds']}/{r['n_seeds']}",
                        f"{r['holm_p']:.4f}", f"[{hb['ci95_low']:+.3f}, {hb['ci95_high']:+.3f}]", verdict])
-        story += [P("9. M3: forensic-style structural features", H1),
+        story += [P("9. Follow-up experiments: M3 features, M4 ensembles", H1),
                   P("An early version of the project glued 13 Mode B heuristic flags onto Elliptic (178 features). That was "
                     "invalid (RB-03): Elliptic edges are not UTXO address transactions, the flags sat on the wrong rows, and 8 "
                     "of 13 were constant. M3 asks the same question correctly: it computes <b>8 structural pattern features "
@@ -561,7 +562,34 @@ def build(stats: Dict[str, Any], tune: Dict[str, Any], m1: Dict[str, Any], repro
                   table(mr, [3.6, 2.6, 3.4, 3.4, 3.4]), Spacer(1, 6),
                   KeepTogether([P("9.3 Pre-declared comparisons", H2), table(pr, [3.9, 1.6, 2.5, 1.5, 1.4, 2.6, 2.9])]),
                   Spacer(1, 6),
-                  P(text.get("m3", "")), PageBreak()]
+                  P(text.get("m3", ""))]
+
+    # 9b M4
+    if m4:
+        M = m4["summary"]
+        names = {"RF-165": "Random forest alone (M2)", "ENS-Hybrid+RF": "HybridGCN + RF (average)",
+                 "ENS-MLP+RF": "MLP + RF (control)", "ENS-Directed+RF": "Directed HybridGCN + RF",
+                 "ENS-Hybrid+RF-valw": "HybridGCN + RF (weight from validation)", "HybridGCN-165": "HybridGCN alone (M2)"}
+        er = [["Model", "F1", "PR-AUC", "Precision", "Recall"]]
+        for c in ["RF-165", "ENS-Hybrid+RF", "ENS-MLP+RF", "ENS-Directed+RF", "ENS-Hybrid+RF-valw", "HybridGCN-165"]:
+            if c in M:
+                er.append([names[c], fmt(M[c]["f1"]), fmt(M[c]["pr_auc"]), fmt(M[c]["precision"]), fmt(M[c]["recall"])])
+        pr4 = [["Comparison (a - b)", "Metric", "Mean diff ± SD", "a better (seeds)", "Holm p", "Bootstrap 95% CI", "Verdict"]]
+        for r in m4["primary"]:
+            hb = m4["hierarchical_bootstrap"][f"{r['a']} - {r['b']} | {r['metric']}"]
+            sig = r["holm_p"] < 0.05
+            verdict = ("a better (significant)" if r["mean_diff"] > 0 else "b better (significant)") if sig else "no significant difference"
+            pr4.append([f"{r['a']} - {r['b']}", r["metric"].replace("pr_auc", "PR-AUC").replace("f1", "F1"),
+                        f"{r['mean_diff']:+.3f} ± {r['sd_diff']:.3f}", f"{r['a_better_seeds']}/{r['n_seeds']}",
+                        f"{r['holm_p']:.4f}", f"[{hb['ci95_low']:+.3f}, {hb['ci95_high']:+.3f}]", verdict])
+        story += [P("9.4 M4: can HybridGCN win as part of a team?", H2),
+                  P("Idea: average the probabilities of HybridGCN and the random forest (no new training; threshold "
+                    "re-chosen on validation as in M2). An MLP + RF ensemble is the control, to see whether any gain comes "
+                    "from the graph model or just from combining two models. The plan was committed in git before any "
+                    "ensemble result was computed; the idea itself came after seeing the M2 results, which is disclosed."),
+                  table(er, [6.2, 2.6, 2.6, 2.4, 2.4]), Spacer(1, 6),
+                  KeepTogether([P("9.5 M4 pre-declared comparisons", H2), table(pr4, [4.2, 1.5, 2.5, 1.5, 1.4, 2.6, 2.7])]),
+                  Spacer(1, 6), P(text.get("m4", "")), PageBreak()]
 
     # 10 Reproducibility
     story += [P("10. Reproducibility", H1),
@@ -709,12 +737,13 @@ def main(argv: Optional[List[str]] = None) -> None:
     p.add_argument("--cases", default=None)
     p.add_argument("--m3-stats", default=None)
     p.add_argument("--m3-explore", default=None)
+    p.add_argument("--m4-stats", default=None)
     p.add_argument("--text", required=True, help="JSON with the interpretive text (written after reading the results)")
     p.add_argument("--out", default="docs/BTxC_Forensix_Project_Guide.pdf")
     a = p.parse_args(argv)
     load = lambda f: json.load(open(f, encoding="utf-8")) if f and os.path.exists(f) else None
     build(load(a.stats), load(a.tune), load(a.m1) or {}, load(a.repro), load(a.cases), load(a.text), a.out,
-          load(a.m3_stats), load(a.m3_explore))
+          load(a.m3_stats), load(a.m3_explore), load(a.m4_stats))
     print(f"wrote {a.out}")
 
 
