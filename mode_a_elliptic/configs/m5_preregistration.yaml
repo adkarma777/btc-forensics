@@ -1,0 +1,105 @@
+# Milestone M5 pre-registration: Advanced HybridGCN
+# ---------------------------------------------------------------------------------------------
+# Plan: docs/research/M5_ADVANCED_HYBRIDGCN_PLAN.md (approved 2026-11-16). Committed BEFORE any M5
+# model is trained. Only a label-free redundancy probe (ridge regression of the 72 aggregated features
+# on graph-propagated local features; train/validation periods only, no labels) was run beforehand.
+#
+# ORIGIN DISCLOSURE: M5 is post hoc. It is motivated by the M2 test result (RF-165 > HybridGCN-165),
+# and the Elliptic test period was examined in M1-M4. Therefore every M5 choice uses validation only
+# (test labels masked during tuning); the test period is evaluated once, after the lock file below is
+# committed. A positive result must be reported together with this disclosure.
+
+milestone: M5
+model_module: mode_a_elliptic/models_advanced.py
+frozen_runs:
+  - outputs/mode_a/runs/m1_baseline_20261115
+  - outputs/mode_a/runs/m2_tune_20261115
+  - outputs/mode_a/runs/m2_final_20261116
+  - outputs/mode_a/runs/m3_final_20261116
+  - outputs/mode_a/runs/m4_ensemble_20261116
+
+m2:
+  preregistration: mode_a_elliptic/configs/m2_preregistration.yaml
+  final_run: outputs/mode_a/runs/m2_final_20261116      # RF-165 reference (same seeds)
+
+protocol:
+  split_scaler_threshold: "identical to M2: train 1-30 / val 31-34 / test 35-49; StandardScaler on train nodes; threshold = F1-max on validation in [0.05, 0.95]"
+  features: "exactly the 165 Elliptic features (93 local + 72 aggregated)"
+  graph: "per-period operators built only from edges among nodes up to that period (<=30 train, <=34 val, <=49 test)"
+  normalisation: LayerNorm only
+  loss: focal loss on labeled training nodes; unknown nodes never in the loss
+  max_epochs: 200
+  early_stopping_metric: val_pr_auc     # best-validation-PR-AUC weights restored
+  torch_num_threads: 4
+
+variants:                               # switches of AdvancedHybridGCN (defaults = original HybridGCN, unit-tested)
+  V0_Original:        {encoder: basic,  fusion: concat, propagation: gcn,      directed: false, multiscale: "off",  head: linear}
+  V1_NoGraph:         {encoder: basic,  fusion: concat, propagation: none,     directed: false, multiscale: "off",  head: linear}
+  V2_EnhancedEncoder: {encoder: resmlp, fusion: concat, propagation: gcn,      directed: false, multiscale: "off",  head: linear}
+  V3_GatedFusion:     {encoder: basic,  fusion: node,   propagation: gcn,      directed: false, multiscale: "off",  head: linear}
+  V4_AdaptiveProp:    {encoder: basic,  fusion: concat, propagation: adaptive, directed: true,  multiscale: "off",  head: linear}
+  V5_MultiScale:      {encoder: basic,  fusion: concat, propagation: gcn,      directed: false, multiscale: global, head: linear}
+  V6_MultiAggregator: {encoder: basic,  fusion: concat, propagation: multiagg, directed: false, multiscale: "off",  head: linear}
+
+v7_rule:
+  name: V7_AdvancedFull
+  component_variants: {V2_EnhancedEncoder: "encoder=resmlp", V3_GatedFusion: "fusion=node", V4_AdaptiveProp: "propagation=adaptive, directed=true",
+                       V5_MultiScale: "multiscale=global", V6_MultiAggregator: "propagation=multiagg"}
+  include_if: "selected mean validation PR-AUC of the variant >= selected mean validation PR-AUC of V0_Original + 0.005"
+  combine: "V4 and V6 both included -> propagation=adaptive_multiagg, directed=true; only V4 -> adaptive, directed=true; only V6 -> multiagg"
+  always: "head=mlp"
+  if_none_included: "V0 + multiscale=global + head=mlp"
+
+tuning:
+  n_trials: 12                          # identical trial list for every variant (shared stream)
+  sampler_seed: 20261116
+  tuning_seeds: [1001, 1002]
+  selection_metric: val_pr_auc          # mean over tuning seeds
+  tie_break: [fewer_params, lower_trial_index]
+  test_labels: masked
+  trial_0: {dropout: 0.3, focal_alpha: 0.5, focal_gamma: 0.0, hidden_dim: 32, lr: 0.02875628287299537, patience: 10, weight_decay: 6.020052760263698e-05}   # M2-selected HybridGCN-165
+  search_space:
+    hidden_dim:   {choice: [32, 64, 128]}
+    dropout:      {choice: [0.0, 0.1, 0.2, 0.3, 0.5]}
+    lr:           {loguniform: [0.001, 0.03]}
+    weight_decay: {loguniform: [1.0e-6, 1.0e-3]}
+    focal_alpha:  {choice: [0.5, 0.75, 0.9]}
+    focal_gamma:  {choice: [0.0, 1.0, 2.0, 3.0]}
+    patience:     {choice: [15, 25, 40]}
+
+side_ablations:                         # validation only, tuning seeds, using the selected hyperparameters of the base variant
+  - {base: V3_GatedFusion, change: {fusion: scalar}}
+  - {base: V3_GatedFusion, change: {fusion: channel}}
+  - {base: V5_MultiScale,  change: {multiscale: node}}
+
+final:
+  eval_seeds: [42, 123, 456, 789, 2026, 17, 271, 828, 1729, 31415]
+  lock_file: mode_a_elliptic/configs/m5_selected_configs.json     # committed before any M5 test metric
+  configs: [V0_Original, V1_NoGraph, V2_EnhancedEncoder, V3_GatedFusion, V4_AdaptiveProp, V5_MultiScale, V6_MultiAggregator, V7_AdvancedFull]
+
+statistics:
+  primary_comparisons:                  # (a, b): difference = a - b
+    - [V7_AdvancedFull, RF-165]         # does the advanced model beat the random forest?
+    - [V7_AdvancedFull, V0_Original]    # do the components improve HybridGCN?
+    - [V7_AdvancedFull, V1_NoGraph]     # does the graph part contribute?
+  metrics: [pr_auc, f1]
+  primary_test: wilcoxon_signed_rank_two_sided_exact
+  multiplicity: holm                    # across the 3 primary comparisons, per metric
+  alpha: 0.05
+  hierarchical_bootstrap: {n_boot: 2000, seed: 0, resample: [seeds, test_timesteps], ci: 95}
+  secondary_comparisons:                # exploratory, unadjusted
+    - [V1_NoGraph, V0_Original]
+    - [V2_EnhancedEncoder, V0_Original]
+    - [V3_GatedFusion, V0_Original]
+    - [V4_AdaptiveProp, V0_Original]
+    - [V5_MultiScale, V0_Original]
+    - [V6_MultiAggregator, V0_Original]
+    - [V6_MultiAggregator, V1_NoGraph]
+    - [V7_AdvancedFull, MLP-93]
+  per_timestep: early (35-42) vs late (43-49), evaluation only
+
+decision_rules: >
+  "V7 beats Random Forest" only if V7 - RF-165 is positive with Holm p < 0.05 on that metric.
+  "The components improve HybridGCN" only if V7 - V0 is positive and Holm-significant.
+  "The graph part contributes" only if V7 - V1 is positive and Holm-significant.
+  Otherwise "no significant difference", whatever the sign of the mean.
