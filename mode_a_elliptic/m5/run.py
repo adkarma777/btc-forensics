@@ -167,6 +167,8 @@ def select(rows: List[Dict[str, Any]], cfg: str, n_seeds: int) -> Dict[str, Any]
             by.setdefault(int(r["trial"]), []).append(r)
     cands = []
     for t, rs in by.items():
+        if len({int(r["seed"]) for r in rs}) != len(rs):
+            raise SystemExit(f"duplicate tuning rows for {cfg} trial {t} (runs split across machines overlap)")
         if len(rs) < n_seeds:
             continue
         cands.append((-float(np.mean([r["val_pr_auc"] for r in rs])), rs[0]["n_params"], t, rs))
@@ -204,10 +206,14 @@ def cmd_tune(a) -> str:
                  {"kind": "m5-tune", "preregistration_sha256": sha, "git_commit": C._git("rev-parse", "HEAD"),
                   "configs": configs, "n_trials": len(trials), "seeds": seeds, "max_epochs": max_epochs,
                   "test_labels_masked": True, "test_overrides_used": bool(a.allow_uncommitted or a.n_trials or a.max_epochs),
+                  "trial_indices": a.trial_indices,
                   "started": _dt.datetime.now().isoformat(timespec="seconds")})
+    wanted = set(a.trial_indices) if a.trial_indices else None
     for cfg in configs:
         flags = variant_flags(pre, cfg, tune_dir=out)
         for t, hp in enumerate(trials):
+            if wanted is not None and t not in wanted:
+                continue
             for s in seeds:
                 if (cfg, t, s) in done:
                     continue
@@ -222,11 +228,20 @@ def cmd_tune(a) -> str:
     return out
 
 
+def _require_complete(sel: Dict[str, Dict[str, Any]], pre: Dict[str, Any], a) -> None:
+    """Every configuration must have all pre-registered trials complete (all tuning seeds) before selection."""
+    want = int(pre["tuning"]["n_trials"])
+    short = {c: s["n_trials_complete"] for c, s in sel.items() if s["n_trials_complete"] != want}
+    if short and not a.allow_uncommitted:
+        raise SystemExit(f"incomplete tuning (complete trials per config, expected {want}): {short}")
+
+
 def cmd_include(a) -> str:
     pre, sha = load_pre(a.prereg)
     rows = _read_trials(a.tune)
     n = len(pre["tuning"]["tuning_seeds"])
     sel = {c: select(rows, c, n) for c in pre["variants"]}
+    _require_complete(sel, pre, a)
     base = sel["V0_Original"]["mean_val_pr_auc"]
     inc = {c: sel[c]["mean_val_pr_auc"] >= base + 0.005 for c in pre["v7_rule"]["component_variants"]}
     flags = dict(pre["variants"]["V0_Original"])
@@ -293,7 +308,8 @@ def cmd_lock(a) -> str:
         s_ = select(rows, c, n)
         s_["flags"] = variant_flags(pre, c, tune_dir=a.tune)
         configs[c] = s_
-    side = C.read_jsonl(os.path.join(a.tune, "side.jsonl")) if os.path.exists(os.path.join(a.tune, "side.jsonl")) else []
+    _require_complete(configs, pre, a)
+    side =C.read_jsonl(os.path.join(a.tune, "side.jsonl")) if os.path.exists(os.path.join(a.tune, "side.jsonl")) else []
     lock = {"preregistration_sha256": sha, "tune_run": a.tune, "selection_metric": "val_pr_auc", "test_overrides_used": overrides,
             "v7_inclusion": {k: v7[k] for k in ("included", "none_included", "v0_mean_val_pr_auc", "variant_mean_val_pr_auc")},
             "side_ablations": side, "configs": configs}
@@ -485,6 +501,9 @@ def main(argv: Optional[List[str]] = None):
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--resume", action="store_true")
     p.add_argument("--allow-uncommitted", action="store_true", help="TESTS ONLY")
+    p.add_argument("--trial-indices", type=int, nargs="+", default=None,
+                   help="tune: run only these trial indices of the pre-registered list (to split one config across "
+                        "machines; every trial is still run somewhere, unchanged)")
     p.add_argument("--n-trials", type=int, default=None, help="TESTS ONLY")
     p.add_argument("--max-epochs", type=int, default=None, help="TESTS ONLY")
     a = p.parse_args(argv)
