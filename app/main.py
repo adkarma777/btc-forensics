@@ -59,6 +59,8 @@ MODES: Dict[str, Dict[str, object]] = {
                                 "Milestone M2: statistics and per-timestep analysis of an M2 final run (evaluation only)."),
             "m3": Command("mode_a_elliptic.m3.run",
                           "Milestone M3: 8 structural pattern features (explore|final|verify|stats); final TRAINS MODELS."),
+            "m4": Command("mode_a_elliptic.m4.ensemble",
+                          "Milestone M4: score-level ensembles of saved M2 predictions + statistics (no training)."),
             "integrate": Command("mode_a_elliptic.elliptic_integration",
                                  "Elliptic benchmark with transaction-level predictions and explanations (TRAINS MODELS)."),
             "ablate": Command("mode_a_elliptic.ablations",

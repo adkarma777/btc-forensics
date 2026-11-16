@@ -1,0 +1,62 @@
+# Milestone M4 pre-registration: score-level ensembles of HybridGCN and tabular models
+# ---------------------------------------------------------------------------------------------
+# Written 2026-11-16 and committed BEFORE any ensemble metric (validation or test) is computed.
+#
+# ORIGIN DISCLOSURE: M4 was conceived AFTER the M2 test results were known (RF-165 beat
+# HybridGCN-165). The idea is therefore post hoc; only the analysis below is fixed in advance.
+# Any positive result must be reported together with this disclosure and with the M2 results.
+#
+# Question: does combining HybridGCN-165 with RF-165 detect illicit transactions better than
+# RF-165 alone, and is any gain specific to the graph model (rather than to ensembling in general)?
+#
+# Method: no model is trained. For each seed s, the ensemble probability is the weighted mean of
+# the saved M2 final probabilities of its members for seed s (validation and test arrays saved by
+# m2-final). The decision threshold is re-derived on validation exactly as in M2
+# (shared.evaluate.find_optimal_threshold: F1-max over [0.05, 0.95]); test metrics use
+# shared.evaluate.calculate_forensic_metrics at that threshold. The test period is never used for
+# any choice.
+
+milestone: M4
+frozen_runs:
+  - outputs/mode_a/runs/m1_baseline_20261115
+  - outputs/mode_a/runs/m2_tune_20261115
+  - outputs/mode_a/runs/m2_final_20261116
+  - outputs/mode_a/runs/m3_final_20261116
+
+source:
+  m2_final_run: outputs/mode_a/runs/m2_final_20261116
+  m2_lock_sha256: 81745af5f9aaffa6277df09e9d6551beaea6bfd4eb591c04ffa61b2b76d4e428
+
+seeds: [42, 123, 456, 789, 2026, 17, 271, 828, 1729, 31415]
+
+ensembles:              # weights fixed in advance (simple average); no weight is fitted
+  ENS-Hybrid+RF:   {members: [HybridGCN-165, RF-165], weights: [0.5, 0.5]}
+  ENS-MLP+RF:      {members: [MLP-93, RF-165],        weights: [0.5, 0.5]}   # control: a non-graph partner
+  ENS-Directed+RF: {members: [DirectedHybridGCN-165, RF-165], weights: [0.5, 0.5]}
+  ENS-Hybrid+RF-valw:                                 # secondary: weight chosen on VALIDATION only
+    members: [HybridGCN-165, RF-165]
+    weight_grid_for_first_member: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+    weight_selection: max validation PR-AUC, per seed; ties -> smaller HybridGCN weight
+
+statistics:
+  primary_comparisons:  # (a, b): difference = a - b; confirmatory
+    - [ENS-Hybrid+RF, RF-165]          # does adding HybridGCN improve on the best single model?
+    - [ENS-Hybrid+RF, ENS-MLP+RF]      # is the gain specific to the graph model?
+  metrics: [pr_auc, f1]
+  primary_test: wilcoxon_signed_rank_two_sided_exact   # 10 seed-paired differences
+  multiplicity: holm    # across the 2 primary comparisons, separately per metric
+  alpha: 0.05
+  hierarchical_bootstrap: {n_boot: 2000, seed: 0, resample: [seeds, test_timesteps], ci: 95}
+  secondary_comparisons:  # exploratory, unadjusted
+    - [ENS-Directed+RF, RF-165]
+    - [ENS-Hybrid+RF-valw, RF-165]
+    - [ENS-MLP+RF, RF-165]
+    - [ENS-Hybrid+RF, HybridGCN-165]
+  per_timestep: early (35-42) vs late (43-49) windows, evaluation only
+
+decision_rule: >
+  "The HybridGCN ensemble beats the random forest" is claimed only if the first primary comparison
+  has Holm p < 0.05 with a positive mean difference on that metric. "The gain is specific to the
+  graph model" additionally requires the second primary comparison to be significant and positive.
+  Otherwise the result is reported as "no significant improvement". In every case the write-up keeps
+  the M2 finding that HybridGCN alone is significantly worse than RF-165.
