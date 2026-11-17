@@ -1,0 +1,406 @@
+{
+  "preregistration_sha256": "1ed058756944b809c452703c417091a8907bca61e2a812e63c4431d970784167",
+  "tune_run": "outputs/mode_a/runs/m5_tune_20261116",
+  "selection_metric": "val_pr_auc",
+  "test_overrides_used": false,
+  "v7_inclusion": {
+    "included": {
+      "V2_EnhancedEncoder": false,
+      "V3_GatedFusion": false,
+      "V4_AdaptiveProp": true,
+      "V5_MultiScale": true,
+      "V6_MultiAggregator": true
+    },
+    "none_included": false,
+    "v0_mean_val_pr_auc": 0.9621401334924822,
+    "variant_mean_val_pr_auc": {
+      "V0_Original": 0.9621401334924822,
+      "V1_NoGraph": 0.9681154271974556,
+      "V2_EnhancedEncoder": 0.9594634094165229,
+      "V3_GatedFusion": 0.9642761233460401,
+      "V4_AdaptiveProp": 0.9834465022246768,
+      "V5_MultiScale": 0.972942095759789,
+      "V6_MultiAggregator": 0.9832643273559042
+    }
+  },
+  "side_ablations": [
+    {
+      "base": "V3_GatedFusion",
+      "change": {
+        "fusion": "scalar"
+      },
+      "seed": 1001,
+      "flags": {
+        "encoder": "basic",
+        "fusion": "scalar",
+        "propagation": "gcn",
+        "directed": false,
+        "multiscale": "off",
+        "head": "linear"
+      },
+      "base_mean_val_pr_auc": 0.9642761233460401,
+      "best_epoch": 190,
+      "epochs_run": 200,
+      "max_epochs": 200,
+      "stopped_early": false,
+      "n_params": 23939,
+      "val_pr_auc": 0.9658016500539393,
+      "val_f1": 0.9146341463414633,
+      "threshold": 0.6846866011619568
+    },
+    {
+      "base": "V3_GatedFusion",
+      "change": {
+        "fusion": "scalar"
+      },
+      "seed": 1002,
+      "flags": {
+        "encoder": "basic",
+        "fusion": "scalar",
+        "propagation": "gcn",
+        "directed": false,
+        "multiscale": "off",
+        "head": "linear"
+      },
+      "base_mean_val_pr_auc": 0.9642761233460401,
+      "best_epoch": 195,
+      "epochs_run": 200,
+      "max_epochs": 200,
+      "stopped_early": false,
+      "n_params": 23939,
+      "val_pr_auc": 0.960455228716249,
+      "val_f1": 0.9118236472945891,
+      "threshold": 0.7175135612487793
+    },
+    {
+      "base": "V3_GatedFusion",
+      "change": {
+        "fusion": "channel"
+      },
+      "seed": 1001,
+      "flags": {
+        "encoder": "basic",
+        "fusion": "channel",
+        "propagation": "gcn",
+        "directed": false,
+        "multiscale": "off",
+        "head": "linear"
+      },
+      "base_mean_val_pr_auc": 0.9642761233460401,
+      "best_epoch": 199,
+      "epochs_run": 200,
+      "max_epochs": 200,
+      "stopped_early": false,
+      "n_params": 24002,
+      "val_pr_auc": 0.9667007424936623,
+      "val_f1": 0.9134808853118711,
+      "threshold": 0.6026619672775269
+    },
+    {
+      "base": "V3_GatedFusion",
+      "change": {
+        "fusion": "channel"
+      },
+      "seed": 1002,
+      "flags": {
+        "encoder": "basic",
+        "fusion": "channel",
+        "propagation": "gcn",
+        "directed": false,
+        "multiscale": "off",
+        "head": "linear"
+      },
+      "base_mean_val_pr_auc": 0.9642761233460401,
+      "best_epoch": 195,
+      "epochs_run": 200,
+      "max_epochs": 200,
+      "stopped_early": false,
+      "n_params": 24002,
+      "val_pr_auc": 0.9603423831458321,
+      "val_f1": 0.9107142857142858,
+      "threshold": 0.6375548839569092
+    },
+    {
+      "base": "V5_MultiScale",
+      "change": {
+        "multiscale": "node"
+      },
+      "seed": 1001,
+      "flags": {
+        "encoder": "basic",
+        "fusion": "concat",
+        "propagation": "gcn",
+        "directed": false,
+        "multiscale": "node",
+        "head": "linear"
+      },
+      "base_mean_val_pr_auc": 0.972942095759789,
+      "best_epoch": 55,
+      "epochs_run": 70,
+      "max_epochs": 200,
+      "stopped_early": true,
+      "n_params": 89989,
+      "val_pr_auc": 0.9582187034150295,
+      "val_f1": 0.9094375595805528,
+      "threshold": 0.3854373097419739
+    },
+    {
+      "base": "V5_MultiScale",
+      "change": {
+        "multiscale": "node"
+      },
+      "seed": 1002,
+      "flags": {
+        "encoder": "basic",
+        "fusion": "concat",
+        "propagation": "gcn",
+        "directed": false,
+        "multiscale": "node",
+        "head": "linear"
+      },
+      "base_mean_val_pr_auc": 0.972942095759789,
+      "best_epoch": 37,
+      "epochs_run": 52,
+      "max_epochs": 200,
+      "stopped_early": true,
+      "n_params": 89989,
+      "val_pr_auc": 0.935305832504252,
+      "val_f1": 0.867492850333651,
+      "threshold": 0.45796987414360046
+    }
+  ],
+  "configs": {
+    "V0_Original": {
+      "trial": 2,
+      "hyperparameters": {
+        "dropout": 0.1,
+        "focal_alpha": 0.5,
+        "focal_gamma": 0.0,
+        "hidden_dim": 64,
+        "lr": 0.0023366049394911944,
+        "patience": 40,
+        "weight_decay": 2.8940180769764156e-06
+      },
+      "mean_val_pr_auc": 0.9621401334924822,
+      "n_params": 28034,
+      "val_pr_auc_per_seed": {
+        "1001": 0.9648002003604315,
+        "1002": 0.9594800666245328
+      },
+      "mean_val_f1": 0.9133366147592716,
+      "mean_best_epoch": 195.0,
+      "n_trials_complete": 12,
+      "flags": {
+        "encoder": "basic",
+        "fusion": "concat",
+        "propagation": "gcn",
+        "directed": false,
+        "multiscale": "off",
+        "head": "linear"
+      }
+    },
+    "V1_NoGraph": {
+      "trial": 2,
+      "hyperparameters": {
+        "dropout": 0.1,
+        "focal_alpha": 0.5,
+        "focal_gamma": 0.0,
+        "hidden_dim": 64,
+        "lr": 0.0023366049394911944,
+        "patience": 40,
+        "weight_decay": 2.8940180769764156e-06
+      },
+      "mean_val_pr_auc": 0.9681154271974556,
+      "n_params": 19458,
+      "val_pr_auc_per_seed": {
+        "1001": 0.9657832555918449,
+        "1002": 0.9704475988030663
+      },
+      "mean_val_f1": 0.9356561748738278,
+      "mean_best_epoch": 149.5,
+      "n_trials_complete": 12,
+      "flags": {
+        "encoder": "basic",
+        "fusion": "concat",
+        "propagation": "none",
+        "directed": false,
+        "multiscale": "off",
+        "head": "linear"
+      }
+    },
+    "V2_EnhancedEncoder": {
+      "trial": 8,
+      "hyperparameters": {
+        "dropout": 0.0,
+        "focal_alpha": 0.5,
+        "focal_gamma": 1.0,
+        "hidden_dim": 128,
+        "lr": 0.0014490550040268562,
+        "patience": 40,
+        "weight_decay": 1.1308942114199542e-06
+      },
+      "mean_val_pr_auc": 0.9594634094165229,
+      "n_params": 117570,
+      "val_pr_auc_per_seed": {
+        "1001": 0.9620379221230295,
+        "1002": 0.9568888967100161
+      },
+      "mean_val_f1": 0.9003025232328389,
+      "mean_best_epoch": 128.5,
+      "n_trials_complete": 12,
+      "flags": {
+        "encoder": "resmlp",
+        "fusion": "concat",
+        "propagation": "gcn",
+        "directed": false,
+        "multiscale": "off",
+        "head": "linear"
+      }
+    },
+    "V3_GatedFusion": {
+      "trial": 2,
+      "hyperparameters": {
+        "dropout": 0.1,
+        "focal_alpha": 0.5,
+        "focal_gamma": 0.0,
+        "hidden_dim": 64,
+        "lr": 0.0023366049394911944,
+        "patience": 40,
+        "weight_decay": 2.8940180769764156e-06
+      },
+      "mean_val_pr_auc": 0.9642761233460401,
+      "n_params": 32194,
+      "val_pr_auc_per_seed": {
+        "1001": 0.9720107734595064,
+        "1002": 0.9565414732325738
+      },
+      "mean_val_f1": 0.9129234523513852,
+      "mean_best_epoch": 180.5,
+      "n_trials_complete": 12,
+      "flags": {
+        "encoder": "basic",
+        "fusion": "node",
+        "propagation": "gcn",
+        "directed": false,
+        "multiscale": "off",
+        "head": "linear"
+      }
+    },
+    "V4_AdaptiveProp": {
+      "trial": 2,
+      "hyperparameters": {
+        "dropout": 0.1,
+        "focal_alpha": 0.5,
+        "focal_gamma": 0.0,
+        "hidden_dim": 64,
+        "lr": 0.0023366049394911944,
+        "patience": 40,
+        "weight_decay": 2.8940180769764156e-06
+      },
+      "mean_val_pr_auc": 0.9834465022246768,
+      "n_params": 44550,
+      "val_pr_auc_per_seed": {
+        "1001": 0.9834756512562345,
+        "1002": 0.9834173531931191
+      },
+      "mean_val_f1": 0.9469614986893682,
+      "mean_best_epoch": 194.5,
+      "n_trials_complete": 12,
+      "flags": {
+        "encoder": "basic",
+        "fusion": "concat",
+        "propagation": "adaptive",
+        "directed": true,
+        "multiscale": "off",
+        "head": "linear"
+      }
+    },
+    "V5_MultiScale": {
+      "trial": 5,
+      "hyperparameters": {
+        "dropout": 0.0,
+        "focal_alpha": 0.5,
+        "focal_gamma": 1.0,
+        "hidden_dim": 128,
+        "lr": 0.0026456572773478795,
+        "patience": 15,
+        "weight_decay": 0.0004758886483212475
+      },
+      "mean_val_pr_auc": 0.972942095759789,
+      "n_params": 88837,
+      "val_pr_auc_per_seed": {
+        "1001": 0.9760048869031733,
+        "1002": 0.9698793046164045
+      },
+      "mean_val_f1": 0.934704460549391,
+      "mean_best_epoch": 153.5,
+      "n_trials_complete": 12,
+      "flags": {
+        "encoder": "basic",
+        "fusion": "concat",
+        "propagation": "gcn",
+        "directed": false,
+        "multiscale": "global",
+        "head": "linear"
+      }
+    },
+    "V6_MultiAggregator": {
+      "trial": 2,
+      "hyperparameters": {
+        "dropout": 0.1,
+        "focal_alpha": 0.5,
+        "focal_gamma": 0.0,
+        "hidden_dim": 64,
+        "lr": 0.0023366049394911944,
+        "patience": 40,
+        "weight_decay": 2.8940180769764156e-06
+      },
+      "mean_val_pr_auc": 0.9832643273559042,
+      "n_params": 60802,
+      "val_pr_auc_per_seed": {
+        "1001": 0.9849815080206813,
+        "1002": 0.9815471466911271
+      },
+      "mean_val_f1": 0.9532893727646312,
+      "mean_best_epoch": 148.0,
+      "n_trials_complete": 12,
+      "flags": {
+        "encoder": "basic",
+        "fusion": "concat",
+        "propagation": "multiagg",
+        "directed": false,
+        "multiscale": "off",
+        "head": "linear"
+      }
+    },
+    "V7_AdvancedFull": {
+      "trial": 7,
+      "hyperparameters": {
+        "dropout": 0.2,
+        "focal_alpha": 0.9,
+        "focal_gamma": 2.0,
+        "hidden_dim": 32,
+        "lr": 0.013264338089383597,
+        "patience": 25,
+        "weight_decay": 4.802390781650943e-06
+      },
+      "mean_val_pr_auc": 0.9828163500633078,
+      "n_params": 27625,
+      "val_pr_auc_per_seed": {
+        "1001": 0.9826681252679258,
+        "1002": 0.9829645748586899
+      },
+      "mean_val_f1": 0.9448173469912601,
+      "mean_best_epoch": 100.5,
+      "n_trials_complete": 12,
+      "flags": {
+        "encoder": "basic",
+        "fusion": "concat",
+        "propagation": "adaptive_multiagg",
+        "directed": true,
+        "multiscale": "global",
+        "head": "mlp"
+      }
+    }
+  }
+}
