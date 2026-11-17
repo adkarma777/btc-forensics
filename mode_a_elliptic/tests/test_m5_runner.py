@@ -32,6 +32,17 @@ def test_require_complete():
     R._require_complete({"V": {"n_trials_complete": 2}}, pre, types.SimpleNamespace(allow_uncommitted=True))
 
 
+def test_seeds_option_parses_and_does_not_shadow_seed():
+    called = {}
+    orig = R.cmd_final
+    R.cmd_final = lambda a: called.setdefault("a", a)
+    try:
+        R.main(["final", "--run-id", "x", "--seeds", "42", "17"])
+    finally:
+        R.cmd_final = orig
+    assert called["a"].seeds == [42, 17] and called["a"].seed is None
+
+
 def test_trial_indices_option_parses():
     p_args = ["tune", "--run-id", "x", "--trial-indices", "0", "3", "5"]
     called = {}

@@ -345,6 +345,10 @@ def cmd_final(a) -> str:
     C.set_threads(m2pre)
     configs = a.configs or list(pre["final"]["configs"])
     seeds = [int(s) for s in pre["final"]["eval_seeds"]]
+    if a.seeds:                           # split one config's seeds across machines; every seed still runs once
+        if not set(a.seeds) <= set(seeds):
+            raise SystemExit(f"--seeds must be a subset of the pre-registered eval seeds {seeds}")
+        seeds = [s for s in seeds if s in set(a.seeds)]
     max_epochs = int(pre["protocol"]["max_epochs"])
     out = os.path.join(a.out_root, a.run_id)
     C.assert_not_frozen(out, pre)
@@ -441,6 +445,10 @@ def cmd_stats(a) -> str:
             thrs.setdefault(r["config"], {})[int(r["seed"])] = float(z["threshold"])
     allruns = runs + m2runs
     seeds = [int(s) for s in pre["final"]["eval_seeds"]]
+    for c in m5cfgs:                      # runs may come from several machines: exactly one run per (config, seed)
+        got = sorted(int(r["seed"]) for r in runs if r["config"] == c)
+        if got != sorted(seeds) and not a.allow_uncommitted:
+            raise SystemExit(f"final runs for {c} are incomplete or duplicated: seeds {got}")
     P = {"y": idx["y_true"].astype(int), "ts": idx["timestep"].astype(int), "probs": probs, "thr": thrs}
     primary = []
     for m in st["metrics"]:
@@ -501,6 +509,8 @@ def main(argv: Optional[List[str]] = None):
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--resume", action="store_true")
     p.add_argument("--allow-uncommitted", action="store_true", help="TESTS ONLY")
+    p.add_argument("--seeds", type=int, nargs="+", default=None,
+                   help="final: run only these pre-registered eval seeds (to split across machines)")
     p.add_argument("--trial-indices", type=int, nargs="+", default=None,
                    help="tune: run only these trial indices of the pre-registered list (to split one config across "
                         "machines; every trial is still run somewhere, unchanged)")
