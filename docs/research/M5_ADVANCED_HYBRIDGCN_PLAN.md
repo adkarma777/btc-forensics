@@ -1,6 +1,6 @@
 # M5 Plan: Advanced HybridGCN
 
-**Status:** PROPOSAL, awaiting approval. No M5 model has been trained, and no M5 test metric exists.
+**Status:** COMPLETE (2026-11-17). Pre-registration `982fe4c`, lock `9ce78b8`, final test run once. Result in section 6 below; full write-up in `docs/research/MODE_A_RESULTS_DRAFT.md` section 9b. This plan text is kept as it was approved.
 
 **Goal:** make the dual-encoder HybridGCN genuinely stronger, through components whose individual contribution is measured, and find out whether it can beat RF-165 (test PR-AUC 0.791, F1 0.773) under the same leakage-free protocol.
 
@@ -236,3 +236,18 @@ Unit tests:
 - **Why ablations?** Without them, an improvement cannot be attributed to any component. "AdvancedFull is better" alone would not show *which idea* worked.
 - **Why validation-only development?** Because the test set has already been looked at. Using it again for choices would make any M5 "win" untrustworthy.
 - **What if M5 still loses to RF?** Then the thesis gains a stronger, better-understood HybridGCN, an ablation showing which design ideas matter for graph fraud detection, and a well-tested answer to "can architecture close the gap on Elliptic?".
+
+## 6. Result (added after the final test)
+
+Source: `outputs/mode_a/runs/m5_stats_20261116/stats.{json,md}` (80 runs, 10 seeds per variant).
+
+- **V7 − RF-165:** PR-AUC −0.096, F1 −0.100, 0/10 seeds, Holm p = 0.006. AdvancedFull does **not** beat the random forest; it is significantly worse.
+- **V7 − V0:** PR-AUC −0.030, F1 −0.018, Holm p = 0.23. The components do **not** improve HybridGCN (no significant difference).
+- **V7 − V1:** PR-AUC +0.026 (Holm p = 0.21), F1 +0.051 (Holm p = 0.020, 9/10 seeds; bootstrap CI [−0.010, +0.130]). The graph part contributes on F1 only, and fragilely.
+- **Best variant on test:** V5 multi-scale, PR-AUC 0.739, F1 0.715. Exploratory only: it equals MLP-93 and stays below RF-165.
+- **Targets** (PR-AUC > 0.791, F1 > 0.773): not met by any variant.
+- **Validation vs test:** Spearman ρ = −0.40 across V0–V7. V4, V6 and V7 were best on validation (0.983) and among the weakest on test. As section 0 anticipated, validation was a weak guide; this is reported as a finding.
+- **Compute:**
+  - V0 and V1 ran on the laptop; V2–V7 on Kaggle CPU, from the same commit with SHA-256-checked data and pinned libraries.
+  - Cross-machine agreement is about 1e-4.
+  - Same-machine retrain of seed 42 is bit-identical for all 8 variants.

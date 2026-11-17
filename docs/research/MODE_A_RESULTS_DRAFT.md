@@ -1,6 +1,6 @@
 # Mode A Results: Leakage-Audited Illicit-Transaction Detection on Elliptic
 
-**Status:** DRAFT, M1 and M2 complete. Sources:
+**Status:** DRAFT; M1–M5 complete. Sources:
 
 - M1: frozen run `outputs/mode_a/runs/m1_baseline_20261115/`, independently recomputed in `docs/research/M1_INDEPENDENT_VERIFICATION_REPORT.md` (verdict: PASS WITH LIMITATIONS).
 - M2 tuning: `outputs/mode_a/runs/m2_tune_20261115/` (validation only, test labels masked).
@@ -10,6 +10,7 @@
 - Reproducibility: `outputs/mode_a/runs/m2_repro_reload_20261116_064341/` and the retrain check (section 10).
 - M3 (structural pattern features): pre-registration `mode_a_elliptic/configs/m3_preregistration.yaml` (commit `c5783cf`), exploration `outputs/mode_a/runs/m3_explore_20261116/`, final `outputs/mode_a/runs/m3_final_20261116/`, statistics `outputs/mode_a/runs/m3_stats_20261116/`.
 - M4 (score-level ensembles): pre-registration `mode_a_elliptic/configs/m4_preregistration.yaml` (commit `3f608e9`), results `outputs/mode_a/runs/m4_ensemble_20261116/`.
+- M5 (Advanced HybridGCN ablation): plan `docs/research/M5_ADVANCED_HYBRIDGCN_PLAN.md`, pre-registration `mode_a_elliptic/configs/m5_preregistration.yaml` (commit `982fe4c`), tuning `outputs/mode_a/runs/m5_tune_20261116/`, lock `mode_a_elliptic/configs/m5_selected_configs.json` (commit `9ce78b8`, before any M5 test metric), final `outputs/mode_a/runs/m5_final_20261116/`, statistics `outputs/mode_a/runs/m5_stats_20261116/`.
 
 **Rule for this document:** a claim appears here only if the saved artifacts support it. Claims ruled out by the M1 verification (section 12.10) are not made: superiority of HybridGCN or of graph learning, statistical significance beyond the stated tests, and any causal explanation of the temporal drift.
 
@@ -346,6 +347,99 @@ In training data, illicit transactions are about twice as often chain hops and s
 - Ensembling makes HybridGCN itself much better and stable (+0.12 PR-AUC), but only because the random forest carries the signal.
 - No ensemble survives the ts 43 change (late-window F1 ≤ 0.025).
 
+## 9b. M5: Advanced HybridGCN (architecture ablation)
+
+**Origin (disclosed).** M5 is post hoc. It was motivated by the M2 result (RF-165 > HybridGCN-165), and the test period had already been seen in M1–M4. So:
+
+- every architectural and hyperparameter choice was made on validation (ts 31–34) only;
+- the pre-registration (commit `982fe4c`) fixed the variants, search space, decision rules and V7 inclusion rule before tuning;
+- the lock file (commit `9ce78b8`) fixed every selected configuration before any M5 test metric was computed;
+- the test was then used once.
+
+**Design.** `AdvancedHybridGCN` keeps the dual-encoder idea and adds five switchable components. Each variant V1–V6 changes one thing relative to V0, which is the original HybridGCN design re-tuned in the M5 search space. V7 combines every component whose validation PR-AUC was at least V0 + 0.005.
+
+| Variant | Change vs V0 | Validation PR-AUC (selected trial) | Params |
+|---|---|---|---|
+| V0_Original | none (original design, re-tuned) | 0.962 | 28,034 |
+| V1_NoGraph | graph branch removed (feature encoder only) | 0.968 | 19,458 |
+| V2_EnhancedEncoder | residual MLP encoders | 0.960 | 117,570 |
+| V3_GatedFusion | learned node-wise fusion gate | 0.964 | 32,194 |
+| V4_AdaptiveProp | direction-aware adaptive propagation | 0.983 | 44,550 |
+| V5_MultiScale | global multi-scale combination of hops | 0.973 | 88,837 |
+| V6_MultiAggregator | mean + max + SD aggregation | 0.983 | 60,802 |
+| V7_AdvancedFull | V4 + V5 + V6 (the components that passed the inclusion rule) + MLP head | 0.983 | 27,625 |
+
+Tuning: 12 trials × 2 seeds per variant (192 runs, validation labels only). Final: 10 seeds per variant (80 runs). Training recipe as in M2, with a maximum of 200 epochs; threshold chosen on validation (F1-max).
+
+**Test results** (ts 35–49, 10 seeds, mean ± SD; RF-165 and MLP-93 from M2):
+
+| Model | F1 | PR-AUC | ROC-AUC | Precision | Recall |
+|---|---|---|---|---|---|
+| V0_Original | 0.690 ± 0.024 | 0.725 ± 0.012 | 0.918 | 0.882 | 0.569 |
+| V1_NoGraph | 0.622 ± 0.063 | 0.669 ± 0.034 | 0.905 | 0.841 | 0.500 |
+| V2_EnhancedEncoder | 0.686 ± 0.020 | 0.712 ± 0.018 | 0.909 | 0.798 | 0.605 |
+| V3_GatedFusion | 0.661 ± 0.042 | 0.700 ± 0.032 | 0.908 | 0.864 | 0.538 |
+| V4_AdaptiveProp | 0.647 ± 0.060 | 0.694 ± 0.058 | 0.911 | 0.864 | 0.521 |
+| **V5_MultiScale** | **0.715 ± 0.022** | **0.739 ± 0.011** | 0.909 | 0.860 | 0.615 |
+| V6_MultiAggregator | 0.660 ± 0.011 | 0.703 ± 0.018 | 0.910 | 0.930 | 0.512 |
+| V7_AdvancedFull | 0.673 ± 0.035 | 0.695 ± 0.063 | 0.920 | 0.834 | 0.572 |
+| MLP-93 (M2) | 0.731 ± 0.023 | 0.737 ± 0.008 | 0.892 | 0.812 | 0.674 |
+| RF-165 (M2) | **0.773 ± 0.019** | **0.791 ± 0.002** | 0.934 | 0.828 | 0.726 |
+
+**Pre-registered primary comparisons** (exact Wilcoxon over 10 seeds, Holm over 3 comparisons per metric; hierarchical timestep/seed bootstrap):
+
+| Comparison (a − b) | Δ PR-AUC (a better) | p (Holm) | 95% CI | Δ F1 (a better) | p (Holm) | 95% CI |
+|---|---|---|---|---|---|---|
+| V7 − RF-165 | **−0.096** (0/10) | **0.006** | [−0.201, −0.030] | **−0.100** (0/10) | **0.006** | [−0.195, −0.026] |
+| V7 − V0 | −0.030 (5/10) | 0.232 | [−0.083, +0.006] | −0.018 (3/10) | 0.232 | [−0.056, +0.009] |
+| V7 − V1 | +0.026 (8/10) | 0.211 | [−0.023, +0.079] | **+0.051** (9/10) | **0.020** | [−0.010, +0.130] |
+
+**Verdict under the pre-registered decision rules.**
+
+- **AdvancedFull does not beat the random forest.** It is significantly *worse* on both metrics (0/10 seeds; the bootstrap intervals exclude 0).
+- **The new components do not improve HybridGCN.** V7 − V0: no significant difference on either metric, and the means point the wrong way.
+- **The graph part contributes on F1 only.** V7 − V1 F1 is +0.051 (Holm p = 0.020, 9/10 seeds). PR-AUC shows no significant difference. The timestep bootstrap interval for F1 includes 0, so this effect is fragile.
+- **The targets (PR-AUC > 0.791, F1 > 0.773) were not met by any variant.**
+
+**Ablation (secondary, exploratory, unadjusted Wilcoxon):**
+
+| Vk − V0 | Δ PR-AUC (seeds better, p) | Δ F1 (seeds better, p) |
+|---|---|---|
+| V1 (no graph) | −0.056 (1/10, 0.004) | −0.068 (1/10, 0.027) |
+| V2 (encoder) | −0.013 (3/10, 0.131) | −0.004 (3/10, 0.322) |
+| V3 (gated fusion) | −0.025 (3/10, 0.027) | −0.029 (1/10, 0.027) |
+| V4 (adaptive propagation) | −0.031 (4/10, 0.106) | −0.043 (1/10, 0.027) |
+| V5 (multi-scale) | **+0.014** (7/10, 0.037) | **+0.025** (8/10, 0.020) |
+| V6 (multi-aggregator) | −0.021 (1/10, 0.014) | −0.031 (1/10, 0.014) |
+
+Also exploratory: V6 − V1 PR-AUC +0.034 (8/10, p = 0.037); V7 − MLP-93 PR-AUC −0.042 (1/10, p = 0.010).
+
+**What this shows.**
+
+1. **No architectural upgrade closes the gap to RF-165.** The best variant, V5 (multi-scale), reaches PR-AUC 0.739 and F1 0.715. That equals MLP-93 on PR-AUC and is still 0.05 below RF-165. Its gain over V0 is small and exploratory (unadjusted, one of 16 secondary tests).
+2. **Removing the graph hurts within this architecture** (V1 − V0: 1/10 seeds, unadjusted p = 0.004). This goes in the same direction as the M2 HybridGCN > SparseGCN result: the graph branch is useful inside the dual-encoder model, even though it does not beat strong tabular models.
+3. **Validation did not predict the test ranking.**
+   - Spearman ρ between selected validation PR-AUC and mean test PR-AUC across V0–V7 is −0.40 (n = 8, p = 0.32).
+   - V4, V6 and V7, the three best on validation (0.983), are among the weakest on test (0.694–0.703).
+   - V5, the best on test, was fourth on validation.
+   - Validation spans 0.960–0.983; test spans 0.669–0.739.
+   - With 4 validation timesteps, selecting among many configurations overfits the validation period. This is the main methodological lesson of M5.
+4. **V7 is the least stable variant** (PR-AUC SD 0.063, seed range 0.538–0.744), followed by V4 (SD 0.058).
+5. **No variant survives the ts 43 change.** Late-window (ts 43–49) F1 is at most 0.012 for every variant.
+6. **Re-tuned V0 (0.725) is higher than M2 HybridGCN-165 (0.668).** M5 used a different search space and a 200-epoch cap; 9/10 V0 runs reached that cap. This shows that HybridGCN results are sensitive to the training budget. It does not change any ranking: re-tuned V0 is still below MLP-93 and RF-165.
+
+**Compute and reproducibility (disclosed).** M5 ran on two kinds of machine with the same committed code (git bundle at commit `9ce78b8`), SHA-256-verified data and pinned library versions:
+
+- V0 and V1 ran on the laptop (Python 3.12);
+- V2–V7 ran on Kaggle CPU kernels (Python 3.13);
+- tuning was split the same way.
+
+Checks:
+
+- A cross-machine check (V6, tuning trial 0, seed 1002) gave validation PR-AUC 0.49963 vs 0.49967 (|Δ| = 3 × 10⁻⁵) at the same best epoch. Results are therefore reproducible across machines to about 1e-4, not bit-identical.
+- A same-machine from-scratch retrain of seed 42 was bit-identical (max abs diff 0.0) for all 8 variants (`verify_retrain_{lap,f1,f3,f4,f5}.json`).
+- Every merged run used the same test index (txId, timestep, labels), asserted at merge time.
+
 ## 10. Discussion
 
 ### What the evidence supports (M1 and M2 agree)
@@ -359,6 +453,7 @@ In training data, illicit transactions are about twice as often chain hops and s
 7. **No model survives the ts 43 change.**
 8. **Forensic-style structural features (M3) give no significant improvement** to RF, MLP or HybridGCN, although chain-like shapes are more common among illicit training transactions.
 9. **Combining HybridGCN with the random forest (M4) does not beat the random forest alone** (PR-AUC −0.007, significant; F1 +0.016, not significant), and the validation-chosen HybridGCN weight is 0–0.2.
+10. **Architectural upgrades (M5) do not make HybridGCN competitive.** The combined Advanced HybridGCN (V7) is significantly below RF-165 and not significantly different from the original design (V0). The best single upgrade (multi-scale, V5) only matches MLP-93. Validation rankings did not transfer to test (ρ = −0.40).
 
 Plausible reasons why the graph adds little, both hypotheses not tested here:
 
@@ -375,7 +470,7 @@ No. Under a leakage-audited, pre-registered, equal-budget protocol on Elliptic, 
 - an honest negative result for graph learning on this benchmark;
 - a positive result for the dual-encoder design *within* GNNs.
 
-It is not a new state-of-the-art detector.
+It is not a new state-of-the-art detector. M5 shows that this conclusion survives a systematic, pre-registered attempt to improve the architecture: five component upgrades, alone or combined, do not close the gap.
 
 ## 11. Limitations
 
@@ -388,6 +483,9 @@ It is not a new state-of-the-art detector.
 - The bootstrap uses 15 test timesteps, 7 of them almost signal-free, so its intervals are wide and depend on the collapse.
 - M4 was conceived after seeing the M2 results (disclosed); its analysis plan was fixed before computing it.
 - M3 reuses the M2 hyperparameters instead of re-tuning with the new features; a re-tuned model might use them better.
+- M5 is post hoc (disclosed). Its validation-only selection proved unreliable (ρ = −0.40 between validation and test rankings), so the V7 composition, chosen by the pre-registered validation rule, is not the best test configuration. Picking V5 after seeing the test would be test-set selection and is not done.
+- M5 ran on a laptop and Kaggle CPU kernels (Python 3.12 vs 3.13, same pinned libraries). Cross-machine agreement is about 1e-4, not bit-identical; same-machine retrains are bit-identical.
+- In M5, most V0, V1, V3 and V4 final runs reached the 200-epoch cap.
 - Leakage tests do not yet cover every runner at full benchmark settings (RB-25). The old ablation script is broken (RB-16) and superseded by the M1 feature-matched grid.
 - **Reproducibility (RB-22):**
   - All 100 saved checkpoints were reloaded and re-scored. Test and validation probabilities, thresholds and metric thresholds are bit-identical (max abs diff 0.0), and the refitted scaler is identical.
@@ -413,4 +511,9 @@ It is not a new state-of-the-art detector.
 | Chain-like shapes are more common among illicit transactions (training period) | ✅ (descriptive) |
 | Mode A detects sweeps, peeling chains or wash trading | ❌ (no addresses or amounts in Elliptic; the M3 features are proxies) |
 | A HybridGCN + RF ensemble beats the random forest | ❌ (M4: PR-AUC slightly lower, F1 gain not significant) |
+| The Advanced HybridGCN (M5, V7) beats the random forest | ❌ (significantly worse, Holm p = 0.006, 0/10 seeds) |
+| The M5 components improve HybridGCN | ❌ (V7 − V0 not significant on either metric) |
+| The graph branch contributes within the M5 architecture | ⚠️ F1 only (V7 − V1 +0.051, Holm p = 0.020; PR-AUC not significant; bootstrap CI includes 0) |
+| Multi-scale (V5) is the best M5 variant | ⚠️ exploratory only (unadjusted; identified after seeing the test) |
+| Validation ranks architectures reliably on Elliptic | ❌ (M5: ρ = −0.40 between validation and test rankings) |
 | Explanations are legal evidence | ❌ |

@@ -260,7 +260,7 @@ def _footer(canvas, doc):
 def build(stats: Dict[str, Any], tune: Dict[str, Any], m1: Dict[str, Any], repro: Optional[Dict[str, Any]],
           cases: Optional[Dict[str, Any]], text: Dict[str, str], out: str,
           m3: Optional[Dict[str, Any]] = None, m3x: Optional[Dict[str, Any]] = None,
-          m4: Optional[Dict[str, Any]] = None) -> None:
+          m4: Optional[Dict[str, Any]] = None, m5: Optional[Dict[str, Any]] = None) -> None:
     S = stats["summary"]
     cfgs = list(S)
     seeds = stats["seeds"]
@@ -280,7 +280,7 @@ def build(stats: Dict[str, Any], tune: Dict[str, Any], m1: Dict[str, Any], repro
               Spacer(1, 0.8 * cm)]
     toc = ["1. The goal in one page", "2. The data (Elliptic)", "3. The pipeline, step by step",
            "4. Leakage protection: why the numbers can be trusted", "5. The models", "6. The experiments: M1 and M2",
-           "7. Results", "8. Detection over time: the timestep 43 collapse", "9. Follow-up experiments: M3 features, M4 ensembles", "10. Reproducibility",
+           "7. Results", "8. Detection over time: the timestep 43 collapse", "9. Follow-up experiments: M3 features, M4 ensembles, M5 Advanced HybridGCN", "10. Reproducibility",
            "11. Explainability", "12. Mode B: rule-based UTXO forensics", "13. Honest conclusions and limitations",
            "14. Project structure and how to run everything", "15. Likely examiner questions", "16. Glossary"]
     story += [P("<b>Contents</b>", H3)] + [P(t, SMALL) for t in toc] + [PageBreak()]
@@ -591,6 +591,38 @@ def build(stats: Dict[str, Any], tune: Dict[str, Any], m1: Dict[str, Any], repro
                   KeepTogether([P("9.5 M4 pre-declared comparisons", H2), table(pr4, [4.2, 1.5, 2.5, 1.5, 1.4, 2.6, 2.7])]),
                   Spacer(1, 6), P(text.get("m4", "")), PageBreak()]
 
+    # 9c M5
+    if m5:
+        M = m5["summary"]
+        order5 = ["V0_Original", "V1_NoGraph", "V2_EnhancedEncoder", "V3_GatedFusion", "V4_AdaptiveProp",
+                  "V5_MultiScale", "V6_MultiAggregator", "V7_AdvancedFull", "MLP-93", "RF-165"]
+        what = {"V0_Original": "original design, re-tuned", "V1_NoGraph": "graph branch removed",
+                "V2_EnhancedEncoder": "residual MLP encoders", "V3_GatedFusion": "learned fusion gate",
+                "V4_AdaptiveProp": "direction-aware adaptive propagation", "V5_MultiScale": "multi-scale hops",
+                "V6_MultiAggregator": "mean + max + SD aggregation", "V7_AdvancedFull": "V4 + V5 + V6 + MLP head",
+                "MLP-93": "M2 baseline", "RF-165": "M2 baseline"}
+        er = [["Variant", "What changes", "F1", "PR-AUC", "Params"]]
+        for c in order5:
+            if c in M:
+                er.append([c, what[c], fmt(M[c]["f1"]), fmt(M[c]["pr_auc"]), f"{M[c].get('n_params', 0):,}"])
+        pr5 = [["Comparison (a - b)", "Metric", "Mean diff ± SD", "a better (seeds)", "Holm p", "Bootstrap 95% CI", "Verdict"]]
+        for r in m5["primary"]:
+            hb = m5["hierarchical_bootstrap"][f"{r['a']} - {r['b']} | {r['metric']}"]
+            sig = r["holm_p"] < 0.05
+            verdict = ("a better (significant)" if r["mean_diff"] > 0 else "b better (significant)") if sig else "no significant difference"
+            pr5.append([f"{r['a'].split('_')[0]} - {r['b'].split('_')[0]}", r["metric"].replace("pr_auc", "PR-AUC").replace("f1", "F1"),
+                        f"{r['mean_diff']:+.3f} ± {r['sd_diff']:.3f}", f"{r['a_better_seeds']}/{r['n_seeds']}",
+                        f"{r['holm_p']:.4f}", f"[{hb['ci95_low']:+.3f}, {hb['ci95_high']:+.3f}]", verdict])
+        story += [P("9.6 M5: can a better architecture close the gap?", H2),
+                  P("M5 upgrades HybridGCN with five switchable components and measures each one separately (an ablation). "
+                    "V1-V6 each change one thing relative to V0 (the original design, re-tuned). V7 combines every component "
+                    "that beat V0 by at least 0.005 on validation. Everything was chosen on validation only; the plan and the "
+                    "selected configurations were committed in git before the test set was used once. M5 is post hoc "
+                    "(motivated by the M2 result), which is disclosed."),
+                  table(er, [4.0, 5.2, 2.6, 2.6, 1.8]), Spacer(1, 6),
+                  KeepTogether([P("9.7 M5 pre-declared comparisons", H2), table(pr5, [2.6, 1.5, 2.5, 1.6, 1.4, 2.8, 3.6])]),
+                  Spacer(1, 6), P(text.get("m5", "")), PageBreak()]
+
     # 10 Reproducibility
     story += [P("10. Reproducibility", H1),
               P("A result is only useful if someone else can get it again. The project stores, for every (model, seed) "
@@ -738,12 +770,13 @@ def main(argv: Optional[List[str]] = None) -> None:
     p.add_argument("--m3-stats", default=None)
     p.add_argument("--m3-explore", default=None)
     p.add_argument("--m4-stats", default=None)
+    p.add_argument("--m5-stats", default=None)
     p.add_argument("--text", required=True, help="JSON with the interpretive text (written after reading the results)")
     p.add_argument("--out", default="docs/BTxC_Forensix_Project_Guide.pdf")
     a = p.parse_args(argv)
     load = lambda f: json.load(open(f, encoding="utf-8")) if f and os.path.exists(f) else None
     build(load(a.stats), load(a.tune), load(a.m1) or {}, load(a.repro), load(a.cases), load(a.text), a.out,
-          load(a.m3_stats), load(a.m3_explore), load(a.m4_stats))
+          load(a.m3_stats), load(a.m3_explore), load(a.m4_stats), load(a.m5_stats))
     print(f"wrote {a.out}")
 
 
