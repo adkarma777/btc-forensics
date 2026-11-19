@@ -1,0 +1,80 @@
+# Milestone M6 pre-registration: HybridGCN under a rolling-origin validation protocol
+# ---------------------------------------------------------------------------------------------
+# DRAFT 2026-11-19 (awaiting approval). Written AFTER all M6 development runs (validation only) and
+# BEFORE any M6 test metric. The lock file below is generated from this file and committed with it.
+#
+# ORIGIN DISCLOSURE: M6 is post hoc. It follows M2 (RF-165 > HybridGCN-165 on test) and M5, and the
+# Elliptic test period was examined in M1-M5. All M6 development used rolling-origin CV inside ts 1-34
+# with test labels masked (mode_a_elliptic/m6/dev.py). 144 configurations were screened (9 Kaggle runs,
+# outputs/mode_a/kaggle_m6/returned/), so the selected CV scores are optimistically biased (winner's
+# curse); only the test evaluation below is confirmatory, and it must be reported with this disclosure.
+
+milestone: M6
+model_module: mode_a_elliptic/models_advanced.py
+m6_code: [mode_a_elliptic/m6/core.py, mode_a_elliptic/m6/dev.py, mode_a_elliptic/m6/run.py]
+frozen_runs:
+  - outputs/mode_a/runs/m2_final_20261116
+  - outputs/mode_a/runs/m5_final_20261116
+m2_final_run: outputs/mode_a/runs/m2_final_20261116   # RF-165 / MLP-93 references (same seeds, same test index)
+
+development:
+  runner: mode_a_elliptic/m6/dev.py
+  test_labels: masked
+  folds: [[18, 22], [22, 26], [26, 30], [30, 34]]      # train ts <= k, validate ts k+1..v
+  dev_seeds: [1001, 1002, 1003]                         # some T2G/HGB runs used [1001, 1002]
+  results: outputs/mode_a/kaggle_m6/returned/*/m6_dev/results.jsonl
+  n_configs_screened: 144
+  incomplete: "r1k3: V5_standard_recency, V0_standard_cosine, V5_standard_cosine not run (Kaggle 12 h limit)"
+  selection_metric: cv_ap_mean                          # mean over folds of the seed-mean validation AP
+  tie_break: [higher_cv_ap_min_fold, fewer_params]
+
+protocol:
+  split_threshold: "train 1-30 / val 31-34 / test 35-49; transform fitted on ts <= 30 nodes only; early stopping on val AP; threshold = F1-max on validation; test evaluated once at that fixed threshold"
+  features: "exactly the 165 Elliptic features for every config in the main benchmark"
+  graph: "per-period operators from edges among nodes up to that period"
+  normalisation: LayerNorm only
+  loss: focal loss on labeled training nodes; unknown nodes never in the loss
+
+selection_rules:                                        # applied to the dev leaderboard to produce the lock file
+  M6_Graph:   "highest cv_ap_mean among kind=gnn configs with propagation != none"
+  M6_NoGraph: "highest cv_ap_mean among kind=gnn configs with propagation == none"
+  M6_V0:      "V0_standard_base (M5-selected V0 hyperparameters, standard transform, 200 epochs): in-protocol control"
+  M6_HGB:     "HGB165_standard (default HistGradientBoosting on 165 features): new tree reference"
+  M6_T2G:     "highest cv_ap_mean among kind=tree2gnn configs (EXPLORATORY EXTENSION, see below)"
+
+extension_t2g: >
+  M6_T2G appends one label-derived column (the logit of a cross-fitted HGB score, odd/even-timestep
+  cross-fitting) and uses it as a residual offset. CLAUDE.md invariant 4 admits only label-free derived
+  features, so M6_T2G is NOT part of the 165-feature benchmark: it is a separately labelled exploratory
+  stacking extension, appears only in secondary comparisons, and no headline claim may rest on it.
+
+final:
+  eval_seeds: [42, 123, 456, 789, 2026, 17, 271, 828, 1729, 31415]
+  lock_file: mode_a_elliptic/configs/m6_selected_configs.json     # committed before any M6 test metric
+  configs: [M6_Graph, M6_NoGraph, M6_V0, M6_HGB, M6_T2G]
+
+statistics:
+  primary_comparisons:                  # (a, b): difference = a - b
+    - [M6_Graph, RF-165]                # does the tuned graph model beat the random forest?
+    - [M6_Graph, M6_V0]                 # does the M6 tuning improve HybridGCN?
+    - [M6_Graph, M6_NoGraph]            # does the graph part contribute?
+  metrics: [pr_auc, f1]
+  primary_test: wilcoxon_signed_rank_two_sided_exact
+  multiplicity: holm                    # across the 3 primary comparisons, per metric
+  alpha: 0.05
+  hierarchical_bootstrap: {n_boot: 2000, seed: 0, resample: [seeds, test_timesteps], ci: 95}
+  secondary_comparisons:                # exploratory, unadjusted
+    - [M6_Graph, M6_HGB]
+    - [M6_NoGraph, RF-165]
+    - [M6_HGB, RF-165]
+    - [M6_NoGraph, MLP-93]
+    - [M6_T2G, M6_HGB]
+    - [M6_T2G, M6_Graph]
+  per_timestep: early (35-42) vs late (43-49), evaluation only
+
+decision_rules: >
+  "M6 beats Random Forest" only if M6_Graph - RF-165 is positive with Holm p < 0.05 on that metric.
+  "M6 tuning improves HybridGCN" only if M6_Graph - M6_V0 is positive and Holm-significant.
+  "The graph part contributes" only if M6_Graph - M6_NoGraph is positive and Holm-significant.
+  Otherwise "no significant difference", whatever the sign of the mean. Secondary results, including
+  everything involving M6_HGB and M6_T2G, are reported as exploratory.

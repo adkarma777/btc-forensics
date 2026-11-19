@@ -1,0 +1,221 @@
+{
+  "preregistration_sha256": "306c4ba22cd810a62193a2e4a73e5b792646f332b808ca0a8917c14bfab64612",
+  "dev_results": "outputs/mode_a/kaggle_m6/returned/*/m6_dev/results.jsonl",
+  "n_configs_screened": 144,
+  "dev_results_sha256": {
+    "r1k1": "e939d74c28014effd7589c90058da3a9ce46d5d18e7088ddda480b47d7781f01",
+    "r1k2": "ad95a68b47f2283a21c4f000975dab4b0f143e9963393b0e105d5b28d4c03e87",
+    "r1k3": "5a5c5d7073de33a8523233f217ee398d71633986f7a4bbad757b44ce063f5f78",
+    "r1k4": "7efbbd9568b306b494651b038cc47c240b0ed05ff5b87fc83af245f553eb1f99",
+    "r2a": "1955071ccf3d335b52bd07efb4d0100b613ee2481d135940bd9a3bb17c9d6432",
+    "r2b": "2f74ebcd9ae2ad1ec994ffee1e41c9b9571d2e5d875b594a7a901318c5030822",
+    "r3a": "e0b601b68b05b0285d66ddeb303fd2486b9478754a2024fee31c624fa4bef842",
+    "r4a": "9a8ef9614a127b4aa2698a25fcfd24cfbab65f919b4dca4c5b815b0c61d281ca",
+    "r4b": "5e6b1dae4b77ad993bfd7e3a9e13790be3cc686cb331e481cfd31bc37b300488"
+  },
+  "selection_metric": "cv_ap_mean",
+  "test_overrides_used": false,
+  "configs": {
+    "M6_Graph": {
+      "transform": "quantile",
+      "flags": {
+        "encoder": "basic",
+        "fusion": "concat",
+        "propagation": "gcn",
+        "directed": false,
+        "multiscale": "global",
+        "head": "mlp"
+      },
+      "hp": {
+        "hidden_dim": 64,
+        "dropout": 0.1,
+        "lr": 0.0020254527909894546,
+        "weight_decay": 1.970047193127427e-06,
+        "focal_alpha": 0.5,
+        "focal_gamma": 1.0,
+        "patience": 60
+      },
+      "recipe": {
+        "max_epochs": 400,
+        "ema": 0.0,
+        "dropedge": 0.1,
+        "feat_noise": 0.0,
+        "recency": 0.0,
+        "optimizer": "adamw",
+        "schedule": "none",
+        "warmup": 10
+      },
+      "kind": "gnn",
+      "dev_name": "R2_6001_028",
+      "dev_run": "r2a",
+      "dev_seeds": [
+        1001,
+        1002,
+        1003
+      ],
+      "cv_ap_mean": 0.9315865433996031,
+      "cv_ap_ens": 0.9367444823738554,
+      "cv_ap_min_fold": 0.8105904345981578,
+      "cv_ap_folds": [
+        0.9553714299180043,
+        0.8105904345981578,
+        0.978292113174488,
+        0.9820921959077621
+      ]
+    },
+    "M6_NoGraph": {
+      "transform": "quantile",
+      "flags": {
+        "encoder": "resmlp",
+        "fusion": "concat",
+        "propagation": "none",
+        "directed": false,
+        "multiscale": "off",
+        "head": "mlp"
+      },
+      "hp": {
+        "hidden_dim": 256,
+        "dropout": 0.3,
+        "lr": 0.005302265279275334,
+        "weight_decay": 3.5097306949805206e-05,
+        "focal_alpha": 0.5,
+        "focal_gamma": 2.0,
+        "patience": 60
+      },
+      "recipe": {
+        "max_epochs": 400,
+        "ema": 0.0,
+        "dropedge": 0.3,
+        "feat_noise": 0.05,
+        "recency": 1.0,
+        "optimizer": "adamw",
+        "schedule": "none",
+        "warmup": 10
+      },
+      "kind": "gnn",
+      "dev_name": "R2_6002_023",
+      "dev_run": "r2b",
+      "dev_seeds": [
+        1001,
+        1002,
+        1003
+      ],
+      "cv_ap_mean": 0.9323745816959383,
+      "cv_ap_ens": 0.933963163073889,
+      "cv_ap_min_fold": 0.8278733174803034,
+      "cv_ap_folds": [
+        0.9519477473453427,
+        0.8278733174803034,
+        0.9713068608126688,
+        0.9783704011454387
+      ]
+    },
+    "M6_V0": {
+      "transform": "standard",
+      "flags": {
+        "encoder": "basic",
+        "fusion": "concat",
+        "propagation": "gcn",
+        "directed": false,
+        "multiscale": "off",
+        "head": "linear"
+      },
+      "hp": {
+        "dropout": 0.1,
+        "focal_alpha": 0.5,
+        "focal_gamma": 0.0,
+        "hidden_dim": 64,
+        "lr": 0.0023366,
+        "patience": 40,
+        "weight_decay": 2.894e-06
+      },
+      "recipe": {
+        "max_epochs": 200
+      },
+      "kind": "gnn",
+      "dev_name": "V0_standard_base",
+      "dev_run": "r1k1",
+      "dev_seeds": [
+        1001,
+        1002,
+        1003
+      ],
+      "cv_ap_mean": 0.8929303026895168,
+      "cv_ap_ens": 0.8973455966016666,
+      "cv_ap_min_fold": 0.7147560938109508,
+      "cv_ap_folds": [
+        0.9122627384405052,
+        0.7147560938109508,
+        0.9878029641189267,
+        0.9568994143876847
+      ]
+    },
+    "M6_HGB": {
+      "kind": "tree",
+      "tree": "hgb",
+      "transform": "standard",
+      "dev_name": "HGB165_standard",
+      "dev_run": "r1k4",
+      "dev_seeds": [
+        1001,
+        1002,
+        1003
+      ],
+      "cv_ap_mean": 0.9394712147185053,
+      "cv_ap_ens": 0.9394712147185054,
+      "cv_ap_min_fold": 0.7983223929753983,
+      "cv_ap_folds": [
+        0.9726510618833825,
+        0.7983223929753983,
+        0.992593021132139,
+        0.9943183828831016
+      ]
+    },
+    "M6_T2G": {
+      "kind": "tree2gnn",
+      "tree": "hgb",
+      "transform": "quantile",
+      "flags": {
+        "encoder": "basic",
+        "fusion": "concat",
+        "propagation": "gcn",
+        "directed": false,
+        "multiscale": "global",
+        "head": "linear"
+      },
+      "hp": {
+        "dropout": 0.0,
+        "focal_alpha": 0.5,
+        "focal_gamma": 1.0,
+        "hidden_dim": 128,
+        "lr": 0.0026457,
+        "patience": 15,
+        "weight_decay": 0.00047589
+      },
+      "recipe": {
+        "max_epochs": 400,
+        "recency": 1.0,
+        "residual": true
+      },
+      "tree_kw": {
+        "max_iter": 800,
+        "learning_rate": 0.03
+      },
+      "dev_name": "T2G_V5_res_rec_strong",
+      "dev_run": "r4b",
+      "dev_seeds": [
+        1001,
+        1002
+      ],
+      "cv_ap_mean": 0.9407873441985621,
+      "cv_ap_ens": 0.9418041386566127,
+      "cv_ap_min_fold": 0.8188161904215274,
+      "cv_ap_folds": [
+        0.964425048264369,
+        0.8188161904215274,
+        0.9865941050164027,
+        0.9933140330919494
+      ]
+    }
+  }
+}
