@@ -70,6 +70,7 @@ archive/                         inactive, preserved material (archive/README.md
 4. **165 Numerical Features:**
    - The feature CSV contains 167 columns: column 0 is `txId`, column 1 is `timestep`. Exactly 165 features (93 local, 72 aggregated) must be used as numerical inputs for the main benchmark (M1, M2, M4); `txId` and `timestep` are never inputs.
    - Exception: a pre-registered extension may append derived features, provided they are computed without labels, are row-aligned and leakage-tested, and are reported as a separate, clearly labelled experiment. Currently only M3 (`mode_a_elliptic/structural_features.py`, 165 + 8 edge-list features). The invalid 178-D bridge (RB-03) never qualifies.
+   - Exception 2 (stacking): a pre-registered extension may append a label-derived score only if it is cross-fitted out-of-timestep (a training node's score never comes from a model that saw its timestep's labels; all edges are intra-timestep), the cross-fitting is unit-tested, a shuffled-label leakage gate passes, and results are reported as a separate, clearly labelled stacking experiment, never as a 165-feature benchmark result. Currently only T2G (M6 exploratory, M7 confirmatory: `mode_a_elliptic/m7/`).
 5. **Masking Unknown Nodes:**
    - Unknown transactions (`class == -1`) must never contribute to supervised cross-entropy or focal losses.
 
