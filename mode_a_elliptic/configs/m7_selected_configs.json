@@ -1,0 +1,193 @@
+{
+  "preregistration_sha256": "3609bf03ecbb7520185ecba89e74af35cc3c68a566077809588343cc15d4a934",
+  "source_lock": "mode_a_elliptic/configs/m6_selected_configs.json",
+  "source_lock_sha256": "2ef667b6901774a439b4caabe4a5ec442ad414e124f9a174cec453351a29c47b",
+  "test_overrides_used": false,
+  "configs": {
+    "T2G": {
+      "kind": "tree2gnn",
+      "tree": "hgb",
+      "transform": "quantile",
+      "flags": {
+        "encoder": "basic",
+        "fusion": "concat",
+        "propagation": "gcn",
+        "directed": false,
+        "multiscale": "global",
+        "head": "linear"
+      },
+      "hp": {
+        "dropout": 0.0,
+        "focal_alpha": 0.5,
+        "focal_gamma": 1.0,
+        "hidden_dim": 128,
+        "lr": 0.0026457,
+        "patience": 15,
+        "weight_decay": 0.00047589
+      },
+      "recipe": {
+        "max_epochs": 400,
+        "recency": 1.0,
+        "residual": true
+      },
+      "tree_kw": {
+        "max_iter": 800,
+        "learning_rate": 0.03
+      }
+    },
+    "T2G_NoGraph": {
+      "kind": "tree2gnn",
+      "tree": "hgb",
+      "transform": "quantile",
+      "flags": {
+        "encoder": "basic",
+        "fusion": "concat",
+        "propagation": "none",
+        "directed": false,
+        "multiscale": "off",
+        "head": "linear"
+      },
+      "hp": {
+        "dropout": 0.0,
+        "focal_alpha": 0.5,
+        "focal_gamma": 1.0,
+        "hidden_dim": 128,
+        "lr": 0.0026457,
+        "patience": 15,
+        "weight_decay": 0.00047589
+      },
+      "recipe": {
+        "max_epochs": 400,
+        "recency": 1.0,
+        "residual": true
+      },
+      "tree_kw": {
+        "max_iter": 800,
+        "learning_rate": 0.03
+      }
+    },
+    "T2G_ShuffledEdges": {
+      "kind": "tree2gnn",
+      "tree": "hgb",
+      "transform": "quantile",
+      "flags": {
+        "encoder": "basic",
+        "fusion": "concat",
+        "propagation": "gcn",
+        "directed": false,
+        "multiscale": "global",
+        "head": "linear"
+      },
+      "hp": {
+        "dropout": 0.0,
+        "focal_alpha": 0.5,
+        "focal_gamma": 1.0,
+        "hidden_dim": 128,
+        "lr": 0.0026457,
+        "patience": 15,
+        "weight_decay": 0.00047589
+      },
+      "recipe": {
+        "max_epochs": 400,
+        "recency": 1.0,
+        "residual": true
+      },
+      "tree_kw": {
+        "max_iter": 800,
+        "learning_rate": 0.03
+      },
+      "edges": "shuffled"
+    },
+    "T2G_Naive": {
+      "kind": "tree2gnn",
+      "tree": "hgb",
+      "transform": "quantile",
+      "flags": {
+        "encoder": "basic",
+        "fusion": "concat",
+        "propagation": "gcn",
+        "directed": false,
+        "multiscale": "global",
+        "head": "linear"
+      },
+      "hp": {
+        "dropout": 0.0,
+        "focal_alpha": 0.5,
+        "focal_gamma": 1.0,
+        "hidden_dim": 128,
+        "lr": 0.0026457,
+        "patience": 15,
+        "weight_decay": 0.00047589
+      },
+      "recipe": {
+        "max_epochs": 400,
+        "recency": 1.0,
+        "residual": true
+      },
+      "tree_kw": {
+        "max_iter": 800,
+        "learning_rate": 0.03
+      },
+      "scores": "naive"
+    },
+    "T2G_PermutedLabels": {
+      "kind": "tree2gnn",
+      "tree": "hgb",
+      "transform": "quantile",
+      "flags": {
+        "encoder": "basic",
+        "fusion": "concat",
+        "propagation": "gcn",
+        "directed": false,
+        "multiscale": "global",
+        "head": "linear"
+      },
+      "hp": {
+        "dropout": 0.0,
+        "focal_alpha": 0.5,
+        "focal_gamma": 1.0,
+        "hidden_dim": 128,
+        "lr": 0.0026457,
+        "patience": 15,
+        "weight_decay": 0.00047589
+      },
+      "recipe": {
+        "max_epochs": 400,
+        "recency": 1.0,
+        "residual": true
+      },
+      "tree_kw": {
+        "max_iter": 800,
+        "learning_rate": 0.03
+      },
+      "labels": "permuted"
+    },
+    "TreeCalib": {
+      "kind": "treecalib",
+      "tree": "hgb",
+      "transform": "quantile",
+      "tree_kw": {
+        "max_iter": 800,
+        "learning_rate": 0.03
+      }
+    },
+    "HGB_T2Gtree": {
+      "kind": "tree",
+      "tree": "hgb",
+      "transform": "quantile",
+      "tree_kw": {
+        "max_iter": 800,
+        "learning_rate": 0.03
+      }
+    },
+    "HGB_M6": {
+      "kind": "tree",
+      "tree": "hgb",
+      "transform": "standard"
+    },
+    "RF-165": {
+      "kind": "rf",
+      "transform": "standard"
+    }
+  }
+}
