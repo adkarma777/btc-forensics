@@ -1,6 +1,6 @@
 # Mode A Results: Leakage-Audited Illicit-Transaction Detection on Elliptic
 
-**Status:** DRAFT; M1–M5 and M8 complete. Sources:
+**Status:** DRAFT; M1–M8 complete. Sources:
 
 - M1: frozen run `outputs/mode_a/runs/m1_baseline_20261115/`, independently recomputed in `docs/research/M1_INDEPENDENT_VERIFICATION_REPORT.md` (verdict: PASS WITH LIMITATIONS).
 - M2 tuning: `outputs/mode_a/runs/m2_tune_20261115/` (validation only, test labels masked).
@@ -11,6 +11,8 @@
 - M3 (structural pattern features): pre-registration `mode_a_elliptic/configs/m3_preregistration.yaml` (commit `c5783cf`), exploration `outputs/mode_a/runs/m3_explore_20261116/`, final `outputs/mode_a/runs/m3_final_20261116/`, statistics `outputs/mode_a/runs/m3_stats_20261116/`.
 - M4 (score-level ensembles): pre-registration `mode_a_elliptic/configs/m4_preregistration.yaml` (commit `3f608e9`), results `outputs/mode_a/runs/m4_ensemble_20261116/`.
 - M5 (Advanced HybridGCN ablation): plan `docs/research/M5_ADVANCED_HYBRIDGCN_PLAN.md`, pre-registration `mode_a_elliptic/configs/m5_preregistration.yaml` (commit `982fe4c`), tuning `outputs/mode_a/runs/m5_tune_20261116/`, lock `mode_a_elliptic/configs/m5_selected_configs.json` (commit `9ce78b8`, before any M5 test metric), final `outputs/mode_a/runs/m5_final_20261116/`, statistics `outputs/mode_a/runs/m5_stats_20261116/`.
+- M6 (rolling-origin validation, post hoc): pre-registration `mode_a_elliptic/configs/m6_preregistration.yaml` and lock `m6_selected_configs.json` (commit `8c87042`, before any M6 test metric), development `outputs/mode_a/kaggle_m6/returned/`, final `outputs/mode_a/runs/m6_final_20261119/`, statistics `outputs/mode_a/runs/m6_stats_20261119/`.
+- M7 (T2G stacking defence): pre-registration `mode_a_elliptic/configs/m7_preregistration.yaml` and lock `m7_selected_configs.json` (commit `2de3aea`, before any M7 run), final `outputs/mode_a/runs/m7_final_20261120/`, statistics `outputs/mode_a/runs/m7_stats_20261120/`.
 - M8 (forensic motif features + re-tuning): pre-registration `mode_a_elliptic/configs/m8_preregistration.yaml` (commit `9702c60`), tuning `outputs/mode_a/runs/m8_tune_20261122/`, lock `mode_a_elliptic/configs/m8_selected_configs.json` (commit `369180b`, before any M8 test metric), final `outputs/mode_a/runs/m8_final_20261122/`, statistics `outputs/mode_a/runs/m8_stats_20261122/`.
 
 **Rule for this document:** a claim appears here only if the saved artifacts support it. Claims ruled out by the M1 verification (section 12.10) are not made: superiority of HybridGCN or of graph learning, statistical significance beyond the stated tests, and any causal explanation of the temporal drift.
@@ -441,7 +443,101 @@ Checks:
 - A same-machine from-scratch retrain of seed 42 was bit-identical (max abs diff 0.0) for all 8 variants (`verify_retrain_{lap,f1,f3,f4,f5}.json`).
 - Every merged run used the same test index (txId, timestep, labels), asserted at merge time.
 
-## 9c. M8: forensic motif features with re-tuning (165 + 8 + 11)
+## 9c. M6: HybridGCN under rolling-origin validation
+
+**Origin (disclosed).** M6 is post hoc. It followed M2 and M5, after the test period had been examined. Development used rolling-origin cross-validation inside ts 1–34 only (folds: train ≤ 18/22/26/30, validate the next 4 timesteps), with test labels masked (`mode_a_elliptic/m6/dev.py`). It screened **144 configurations**, so the selected CV scores are optimistic (winner's curse). Only the test evaluation is confirmatory.
+
+**Protocol.** Pre-registration `mode_a_elliptic/configs/m6_preregistration.yaml` and lock `m6_selected_configs.json` were committed together (commit `8c87042`) before any M6 test metric. Final run `outputs/mode_a/runs/m6_final_20261119/`: 5 Kaggle lanes, all from commit `8c87042`, `test_overrides_used: false`. Statistics are in `m6_stats_20261119/`. The 10 M2 final seeds were used, and RF-165 and MLP-93 are the M2 references.
+
+**Locked configurations:**
+
+- M6_Graph: the best HybridGCN-family model with graph propagation, by CV.
+- M6_NoGraph: the best without propagation.
+- M6_V0: the M5-selected V0 under the M6 protocol, as an in-protocol control.
+- M6_HGB: default HistGradientBoosting on the 165 features, as a new tree reference.
+- M6_T2G: a label-derived stacking extension, exploratory only (see 9d).
+
+**Test results** (10 seeds, mean ± SD):
+
+| Model | F1 | PR-AUC | ROC-AUC |
+|---|---|---|---|
+| RF-165 (M2) | 0.773 ± 0.019 | 0.791 ± 0.002 | 0.934 ± 0.003 |
+| M6_HGB | 0.796 ± 0.000 | 0.793 ± 0.000 | 0.928 ± 0.000 |
+| M6_NoGraph | 0.717 ± 0.028 | 0.785 ± 0.004 | 0.919 ± 0.006 |
+| M6_Graph | 0.728 ± 0.061 | 0.782 ± 0.010 | 0.907 ± 0.008 |
+| MLP-93 (M2) | 0.731 ± 0.023 | 0.737 ± 0.008 | 0.892 ± 0.002 |
+| M6_V0 | 0.686 ± 0.023 | 0.725 ± 0.009 | 0.919 ± 0.009 |
+| M6_T2G (exploratory) | 0.791 ± 0.009 | 0.801 ± 0.001 | 0.940 ± 0.001 |
+
+**Primary comparisons** (Holm over 3 per metric):
+
+| Comparison (a − b) | Δ PR-AUC (a better) | Holm p | 95% CI | Δ F1 (a better) | Holm p | 95% CI |
+|---|---|---|---|---|---|---|
+| M6_Graph − RF-165 | −0.010 (2/10) | **0.020** | [−0.021, +0.005] | −0.046 (0/10) | **0.006** | [−0.096, −0.005] |
+| M6_Graph − M6_V0 | **+0.056 (10/10)** | **0.006** | [+0.016, +0.124] | +0.042 (8/10) | 0.17 | [−0.035, +0.127] |
+| M6_Graph − M6_NoGraph | −0.003 (4/10) | 0.49 | [−0.015, +0.009] | +0.010 (6/10) | 0.56 | [−0.036, +0.056] |
+
+**Answer under the pre-registered decision rules.**
+
+- **M6 does not beat the random forest.** M6_Graph is significantly *below* RF-165 on both metrics. On PR-AUC the bootstrap CI includes 0, so the gap is small.
+- **The M6 protocol improves HybridGCN** on PR-AUC (+0.056 over M6_V0, 10/10 seeds). M6_Graph's PR-AUC of 0.782 is far above M2's HybridGCN-165 (0.668), so rolling-origin selection closes most, but not all, of the gap to RF.
+- **The graph part does not contribute**: M6_Graph and M6_NoGraph do not differ significantly.
+
+**Exploratory (unadjusted).**
+
+- M6_HGB is slightly above RF-165 (PR-AUC +0.0015, F1 +0.023, 8/10 seeds). HGB is deterministic, so its seed SD is 0 and the seed-level test ignores test-set sampling uncertainty.
+- M6_NoGraph beats MLP-93 on PR-AUC (+0.048, 10/10).
+- M6_T2G has the highest PR-AUC; it is tested properly in M7 (9d).
+
+## 9d. M7: defending the tree-to-GNN stacking model (T2G)
+
+**What T2G is.** A gradient-boosted tree (HGB) is trained on the 165 features. Its score is **cross-fitted out-of-timestep**: one tree is trained on odd training timesteps and one on even ones, and each training node gets the score of the tree that did not see its timestep. The logit of that score is appended as one column and used as a residual offset for a HybridGCN-style model. Because the column is label-derived, T2G is a **separately labelled stacking extension** (CLAUDE.md invariant 4, exception 2), **never a 165-feature benchmark result**.
+
+**Origin (disclosed).** T2G was fixed in the M6 lock before any M6 test metric, but its M6 test result was known before M7. M7 tunes nothing. It copies T2G unchanged from the M6 lock, adds single-factor controls and a leakage gate, re-runs every reference in the same environment, and uses **10 fresh seeds** not used in M1–M6. It is a confirmatory test of a locked model on a **previously viewed** test period, not a fresh holdout.
+
+**Protocol.** Pre-registration and lock committed before any M7 run (commit `2de3aea`). Final run `outputs/mode_a/runs/m7_final_20261120/`: 3 Kaggle lanes, all from commit `2de3aea`, `test_overrides_used: false`. Statistics are in `m7_stats_20261120/`. A primary claim needs a positive mean, Holm p < 0.05 **and** a hierarchical-bootstrap 95% CI entirely above 0.
+
+**Leakage gate: PASSED.** With all ts ≤ 34 labels permuted, T2G reaches mean test PR-AUC 0.073 (max 0.108), below the limit of 0.115 (prevalence 0.065 + 0.05). The pipeline cannot reach its score without real training labels.
+
+**Test results** (10 fresh seeds, mean ± SD; all in one environment):
+
+| Model | F1 | PR-AUC | ROC-AUC |
+|---|---|---|---|
+| T2G | 0.796 ± 0.007 | 0.800 ± 0.002 | 0.940 ± 0.002 |
+| T2G_ShuffledEdges (rewired graph) | 0.792 ± 0.006 | 0.800 ± 0.001 | 0.939 ± 0.002 |
+| T2G_NoGraph (no edges) | 0.794 ± 0.008 | 0.798 ± 0.002 | 0.937 ± 0.003 |
+| T2G_Naive (non-cross-fitted score) | 0.805 ± 0.012 | 0.795 ± 0.001 | 0.926 ± 0.003 |
+| HGB_T2Gtree (T2G's own tree) | 0.813 ± 0.000 | 0.794 ± 0.000 | 0.927 ± 0.000 |
+| HGB_M6 | 0.796 ± 0.000 | 0.793 ± 0.000 | 0.928 ± 0.000 |
+| TreeCalib (calibrated tree score, no GNN) | 0.737 ± 0.000 | 0.789 ± 0.000 | 0.925 ± 0.000 |
+| RF-165 (re-run, same environment) | 0.784 ± 0.015 | 0.786 ± 0.002 | 0.922 ± 0.004 |
+| T2G_PermutedLabels (leakage gate) | 0.102 ± 0.048 | 0.073 ± 0.019 | 0.537 ± 0.115 |
+
+**Primary comparisons** (Holm over 3 per metric):
+
+| Comparison (a − b) | Δ PR-AUC (a better) | Holm p | 95% CI | Claim | Δ F1 (a better) | Holm p | 95% CI | Claim |
+|---|---|---|---|---|---|---|---|---|
+| T2G − HGB_T2Gtree | +0.006 (10/10) | 0.006 | [−0.001, +0.013] | no | −0.017 (0/10) | 0.006 | [−0.035, −0.005] | no (worse) |
+| T2G − T2G_NoGraph | +0.002 (9/10) | 0.065 | [+0.000, +0.005] | no | +0.002 (5/10) | 0.63 | [−0.004, +0.009] | no |
+| T2G − RF-165 | **+0.014 (10/10)** | **0.006** | **[+0.004, +0.026]** | **YES** | +0.012 (8/10) | 0.039 | [−0.005, +0.037] | no |
+
+**Answer under the pre-registered decision rules.**
+
+- **T2G beats the random forest on PR-AUC** (+0.014, every seed, CI above 0). This is the **only** pre-registered claim in M1–M8 where any model beats RF-165. It does not hold for F1.
+- **T2G is not shown to be better than its own tree.** The PR-AUC gain over HGB_T2Gtree is consistent across seeds, but its bootstrap CI includes 0. On F1, T2G is *worse* than its own tree.
+- **The graph is not shown to contribute.** T2G vs T2G_NoGraph is not significant. Exploratory: rewired edges give the same PR-AUC as the real graph (+0.0004, CI includes 0).
+
+**Exploratory (unadjusted).**
+
+- HGB_T2Gtree alone already beats RF-165: PR-AUC +0.008, F1 +0.029, 10/10 seeds, CI above 0.
+- T2G beats TreeCalib (+0.012 PR-AUC), so the second stage adds more than re-calibration. T2G_NoGraph does too (+0.010), so the gain does not need edges.
+- Cross-fitting matters: the leaky T2G_Naive has lower PR-AUC (−0.006) and ROC-AUC.
+
+**Interpretation.** T2G's advantage over the random forest comes from its **gradient-boosted tree score**, not from the graph. The tree alone beats RF, removing or rewiring the edges changes nothing detectable, and only a non-graph second stage on that score is needed to reproduce most of the gain. The defensible statement is: *a cross-fitted tree-score stacking model beats the random forest on PR-AUC on Elliptic*. Do not state it as "a GNN beats the random forest". This is an interpretation of the controls, not a separately tested mechanism.
+
+**Environment note.** RF-165 re-run on Kaggle with the fresh seeds reaches PR-AUC 0.786, against 0.791 in M2 on the laptop with the M2 seeds. Cross-environment and cross-seed numbers are therefore compared only descriptively; every M7 comparison uses the same environment and seeds.
+
+## 9e. M8: forensic motif features with re-tuning (165 + 8 + 11)
 
 **Questions** (pre-registered, `mode_a_elliptic/configs/m8_preregistration.yaml`, commit `9702c60`):
 
@@ -547,6 +643,8 @@ The +0.023 validation gain of HybridGCN after re-tuning does **not** carry over 
 9. **Combining HybridGCN with the random forest (M4) does not beat the random forest alone** (PR-AUC −0.007, significant; F1 +0.016, not significant), and the validation-chosen HybridGCN weight is 0–0.2.
 10. **Architectural upgrades (M5) do not make HybridGCN competitive.** The combined Advanced HybridGCN (V7) is significantly below RF-165 and not significantly different from the original design (V0). The best single upgrade (multi-scale, V5) only matches MLP-93. Validation rankings did not transfer to test (ρ = −0.40).
 11. **Re-tuning does not rescue the structural features, and richer forensic motifs (M8) add nothing.** Under an equal tuning budget, no feature set helps RF, HybridGCN or MLP; for MLP the extra features significantly hurt (MLP-112 − MLP-93 PR-AUC −0.151, Holm p = 0.018, 0/10 seeds).
+12. **Rolling-origin selection (M6) makes HybridGCN much stronger but still not better than RF.** M6_Graph reaches PR-AUC 0.782 (M2 HybridGCN: 0.668) yet stays significantly below RF-165, and its graph propagation adds nothing significant over the same model without it.
+13. **The only model that beats RF-165 under a pre-registered test is a label-derived stacking model (M7 T2G), on PR-AUC only (+0.014, 10/10 seeds, CI above 0).** Its controls place the gain in the cross-fitted gradient-boosted tree score: the tree alone beats RF, and removing or rewiring the graph changes nothing detectable. It is a stacking extension, not a 165-feature benchmark result, and it was tested on a previously viewed test period.
 
 Plausible reasons why the graph adds little, both hypotheses not tested here:
 
@@ -563,7 +661,7 @@ No. Under a leakage-audited, pre-registered, equal-budget protocol on Elliptic, 
 - an honest negative result for graph learning on this benchmark;
 - a positive result for the dual-encoder design *within* GNNs.
 
-It is not a new state-of-the-art detector. M5 shows that this conclusion survives a systematic, pre-registered attempt to improve the architecture: five component upgrades, alone or combined, do not close the gap.
+It is not a new state-of-the-art detector. M5 shows that this conclusion survives a systematic, pre-registered attempt to improve the architecture: five component upgrades, alone or combined, do not close the gap. M6 (better model selection) and M8 (forensic features with re-tuning) do not close it either. M7 finds a stacking model that edges past the random forest on PR-AUC, but its own controls attribute the gain to a gradient-boosted tree score, not to the graph. That supports the same conclusion: on Elliptic, the graph adds no detectable value beyond strong tabular models.
 
 ## 11. Limitations
 
@@ -575,7 +673,10 @@ It is not a new state-of-the-art detector. M5 shows that this conclusion survive
 - Only 10 seeds, so the smallest attainable Holm-adjusted p is 0.0078. The tests show consistent direction, not effect size; effect sizes are the mean differences and bootstrap intervals.
 - The bootstrap uses 15 test timesteps, 7 of them almost signal-free, so its intervals are wide and depend on the collapse.
 - M4 was conceived after seeing the M2 results (disclosed); its analysis plan was fixed before computing it.
-- M3 reuses the M2 hyperparameters instead of re-tuning with the new features. M8 (section 9c) re-tunes with the same budget and finds no benefit either, so this limitation is now addressed.
+- M3 reuses the M2 hyperparameters instead of re-tuning with the new features. M8 (section 9e) re-tunes with the same budget and finds no benefit either, so this limitation is now addressed.
+- M6 is post hoc and screened 144 configurations on rolling-origin CV, so its CV scores carry a winner's-curse bias. Only its test evaluation is confirmatory.
+- M7 tests a locked model with fresh seeds, but on a test period already examined in M1–M6, so it is not a fresh holdout. M6 and M7 ran on Kaggle (GPU for the GNNs). Their numbers are compared with laptop runs only descriptively; every M7 comparison is within one environment.
+- Deterministic tree references (HGB) have zero seed variance. For comparisons against them, the seed-level Wilcoxon test ignores test-set sampling uncertainty, which is why M7 also requires the bootstrap CI.
 - M8's motif features saturate at a peel-run cap of 100, and one of them is largely redundant with an M3 feature (r = 0.92); both were fixed a priori and disclosed.
 - M5 is post hoc (disclosed). Its validation-only selection proved unreliable (ρ = −0.40 between validation and test rankings), so the V7 composition, chosen by the pre-registered validation rule, is not the best test configuration. Picking V5 after seeing the test would be test-set selection and is not done.
 - M5 ran on a laptop and Kaggle CPU kernels (Python 3.12 vs 3.13, same pinned libraries). Cross-machine agreement is about 1e-4, not bit-identical; same-machine retrains are bit-identical.
@@ -615,3 +716,12 @@ It is not a new state-of-the-art detector. M5 shows that this conclusion survive
 | Multi-scale (V5) is the best M5 variant | ⚠️ exploratory only (unadjusted; identified after seeing the test) |
 | Validation ranks architectures reliably on Elliptic | ❌ (M5: ρ = −0.40 between validation and test rankings) |
 | Explanations are legal evidence | ❌ |
+| Rolling-origin selection (M6) improves HybridGCN | ✅ PR-AUC only (M6_Graph − M6_V0 +0.056, Holm p = 0.006, 10/10; post hoc, 144 configs screened) |
+| The M6 HybridGCN beats the random forest | ❌ (significantly worse on both metrics) |
+| Graph propagation contributes in M6 | ❌ (M6_Graph − M6_NoGraph not significant) |
+| T2G passes the shuffled-label leakage gate | ✅ (M7: PR-AUC 0.073 < 0.115) |
+| T2G (label-derived stacking) beats the random forest on PR-AUC | ✅ (M7: +0.014, Holm p = 0.006, CI [+0.004, +0.026], fresh seeds; previously viewed test period; stacking extension, not a 165-feature result) |
+| T2G beats the random forest on F1 | ❌ (CI includes 0) |
+| T2G beats its own gradient-boosted tree | ❌ (PR-AUC CI includes 0; F1 worse) |
+| The graph contributes to T2G | ❌ (T2G − NoGraph not significant; rewired edges equal real ones) |
+| "A GNN beats the random forest on Elliptic" | ❌ (the T2G gain is attributable to its tree score) |
