@@ -1,0 +1,154 @@
+{
+  "preregistration_sha256": "6c5747f94d89b43f2c72296bf2a84776c532e10b5d8c5e97edd64c13d9355628",
+  "tune_run_id": "m8_tune_20261122",
+  "selection_metric": "val_pr_auc",
+  "tie_break": [
+    "fewer_params",
+    "lower_trial_index"
+  ],
+  "configs": {
+    "RF-173T": {
+      "trial": 1,
+      "hyperparameters": {
+        "max_depth": 30,
+        "max_features": "sqrt",
+        "min_samples_leaf": 1,
+        "n_estimators": 500
+      },
+      "mean_val_pr_auc": 0.992564749138177,
+      "val_pr_auc_per_seed": {
+        "1001": 0.992726798186589,
+        "1002": 0.9924027000897649
+      },
+      "mean_val_f1": 0.9762609185686109,
+      "n_params": 341846,
+      "mean_best_epoch": null,
+      "m1_default_mean_val_pr_auc": 0.9899657594787583,
+      "n_trials_evaluated": 20,
+      "rank_of_m1_default": 8
+    },
+    "HybridGCN-173T": {
+      "trial": 7,
+      "hyperparameters": {
+        "dropout": 0.3,
+        "focal_alpha": 0.75,
+        "focal_gamma": 0.0,
+        "hidden_dim": 32,
+        "lr": 0.010089958235460715,
+        "patience": 15,
+        "weight_decay": 1.3095205434465416e-05
+      },
+      "mean_val_pr_auc": 0.9638366204607587,
+      "val_pr_auc_per_seed": {
+        "1001": 0.9647254551785152,
+        "1002": 0.9629477857430023
+      },
+      "mean_val_f1": 0.9159327899075672,
+      "n_params": 10178,
+      "mean_best_epoch": 68.0,
+      "m1_default_mean_val_pr_auc": 0.7864714410148718,
+      "n_trials_evaluated": 20,
+      "rank_of_m1_default": 18
+    },
+    "MLP-101T": {
+      "trial": 1,
+      "hyperparameters": {
+        "dropout": 0.2,
+        "focal_alpha": 0.75,
+        "focal_gamma": 0.0,
+        "hidden_dim": 32,
+        "lr": 0.007360406443577418,
+        "patience": 25,
+        "weight_decay": 0.00012370430570513875
+      },
+      "mean_val_pr_auc": 0.9624109797117679,
+      "val_pr_auc_per_seed": {
+        "1001": 0.961999909794299,
+        "1002": 0.9628220496292368
+      },
+      "mean_val_f1": 0.9149720804171066,
+      "n_params": 3922,
+      "mean_best_epoch": 82.0,
+      "m1_default_mean_val_pr_auc": 0.9615542119049341,
+      "n_trials_evaluated": 20,
+      "rank_of_m1_default": 3
+    },
+    "RF-184": {
+      "trial": 1,
+      "hyperparameters": {
+        "max_depth": 30,
+        "max_features": "sqrt",
+        "min_samples_leaf": 1,
+        "n_estimators": 500
+      },
+      "mean_val_pr_auc": 0.9928183619520131,
+      "val_pr_auc_per_seed": {
+        "1001": 0.9932997087063615,
+        "1002": 0.9923370151976647
+      },
+      "mean_val_f1": 0.9761647658634478,
+      "n_params": 348328,
+      "mean_best_epoch": null,
+      "m1_default_mean_val_pr_auc": 0.9893718151371786,
+      "n_trials_evaluated": 20,
+      "rank_of_m1_default": 5
+    },
+    "HybridGCN-184": {
+      "trial": 2,
+      "hyperparameters": {
+        "dropout": 0.1,
+        "focal_alpha": 0.5,
+        "focal_gamma": 1.0,
+        "hidden_dim": 64,
+        "lr": 0.006553330329380522,
+        "patience": 15,
+        "weight_decay": 0.0008020370465498602
+      },
+      "mean_val_pr_auc": 0.9638758198626571,
+      "val_pr_auc_per_seed": {
+        "1001": 0.9584566495317561,
+        "1002": 0.9692949901935581
+      },
+      "mean_val_f1": 0.9177353449630677,
+      "n_params": 29250,
+      "mean_best_epoch": 78.5,
+      "m1_default_mean_val_pr_auc": 0.9354180449171903,
+      "n_trials_evaluated": 20,
+      "rank_of_m1_default": 11
+    },
+    "MLP-112": {
+      "trial": 5,
+      "hyperparameters": {
+        "dropout": 0.5,
+        "focal_alpha": 0.9,
+        "focal_gamma": 1.0,
+        "hidden_dim": 128,
+        "lr": 0.004076152157169162,
+        "patience": 15,
+        "weight_decay": 1.8250646611003964e-05
+      },
+      "mean_val_pr_auc": 0.9631867577866742,
+      "val_pr_auc_per_seed": {
+        "1001": 0.9639489301421196,
+        "1002": 0.9624245854312289
+      },
+      "mean_val_f1": 0.9094608341810784,
+      "n_params": 23234,
+      "mean_best_epoch": 94.0,
+      "m1_default_mean_val_pr_auc": 0.9607559260163886,
+      "n_trials_evaluated": 20,
+      "rank_of_m1_default": 5
+    }
+  },
+  "tune_dir": "outputs/mode_a/runs/m8_tune_20261122",
+  "trials_sha256": {
+    "RF-173T": "4bdfac210be1738080ba149dc45c0b6f5bd0dec199deb7f222e8529be43abcfa",
+    "HybridGCN-173T": "60b524c3ec5be13a692b5b9174fbe4c906c6c72b0a2c3c29e31ff0ff6e770c44",
+    "MLP-101T": "1b3464b6c96602286b972ee5ffe4ab65585d54a1388c47da2850c9489068d9f0",
+    "RF-184": "faa377cdc1821d8a5f952c7682a0d8775c6349f3e3872549ee9edc8a5c774345",
+    "HybridGCN-184": "6a26f6e1b79df2de369db0b90c57a49be9e13301ae23681813dbf36f0683d29e",
+    "MLP-112": "2a554294505f75c6d19c95b4eaa8778bbf00a35665e57cebbe2079a66bd1ead3"
+  },
+  "m2_trial_stream": true,
+  "test_overrides_used": false
+}
