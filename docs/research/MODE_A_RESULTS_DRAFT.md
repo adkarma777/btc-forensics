@@ -1,6 +1,6 @@
 # Mode A Results: Leakage-Audited Illicit-Transaction Detection on Elliptic
 
-**Status:** DRAFT; M1–M5 complete. Sources:
+**Status:** DRAFT; M1–M5 and M8 complete. Sources:
 
 - M1: frozen run `outputs/mode_a/runs/m1_baseline_20261115/`, independently recomputed in `docs/research/M1_INDEPENDENT_VERIFICATION_REPORT.md` (verdict: PASS WITH LIMITATIONS).
 - M2 tuning: `outputs/mode_a/runs/m2_tune_20261115/` (validation only, test labels masked).
@@ -11,6 +11,7 @@
 - M3 (structural pattern features): pre-registration `mode_a_elliptic/configs/m3_preregistration.yaml` (commit `c5783cf`), exploration `outputs/mode_a/runs/m3_explore_20261116/`, final `outputs/mode_a/runs/m3_final_20261116/`, statistics `outputs/mode_a/runs/m3_stats_20261116/`.
 - M4 (score-level ensembles): pre-registration `mode_a_elliptic/configs/m4_preregistration.yaml` (commit `3f608e9`), results `outputs/mode_a/runs/m4_ensemble_20261116/`.
 - M5 (Advanced HybridGCN ablation): plan `docs/research/M5_ADVANCED_HYBRIDGCN_PLAN.md`, pre-registration `mode_a_elliptic/configs/m5_preregistration.yaml` (commit `982fe4c`), tuning `outputs/mode_a/runs/m5_tune_20261116/`, lock `mode_a_elliptic/configs/m5_selected_configs.json` (commit `9ce78b8`, before any M5 test metric), final `outputs/mode_a/runs/m5_final_20261116/`, statistics `outputs/mode_a/runs/m5_stats_20261116/`.
+- M8 (forensic motif features + re-tuning): pre-registration `mode_a_elliptic/configs/m8_preregistration.yaml` (commit `9702c60`), tuning `outputs/mode_a/runs/m8_tune_20261122/`, lock `mode_a_elliptic/configs/m8_selected_configs.json` (commit `369180b`, before any M8 test metric), final `outputs/mode_a/runs/m8_final_20261122/`, statistics `outputs/mode_a/runs/m8_stats_20261122/`.
 
 **Rule for this document:** a claim appears here only if the saved artifacts support it. Claims ruled out by the M1 verification (section 12.10) are not made: superiority of HybridGCN or of graph learning, statistical significance beyond the stated tests, and any causal explanation of the temporal drift.
 
@@ -440,6 +441,97 @@ Checks:
 - A same-machine from-scratch retrain of seed 42 was bit-identical (max abs diff 0.0) for all 8 variants (`verify_retrain_{lap,f1,f3,f4,f5}.json`).
 - Every merged run used the same test index (txId, timestep, labels), asserted at merge time.
 
+## 9c. M8: forensic motif features with re-tuning (165 + 8 + 11)
+
+**Questions** (pre-registered, `mode_a_elliptic/configs/m8_preregistration.yaml`, commit `9702c60`):
+
+1. Do the 8 M3 structural features help once the models are **re-tuned** with them? (M3 reused the M2 hyperparameters, see section 11.)
+2. Do 11 new **forensic motif** features add anything beyond the M3 features?
+3. Overall: does 165 + 8 + 11 beat the tuned 165-feature M2 model?
+
+**The 11 motif features** (`mode_a_elliptic/motif_features.py`; edge list only, same-timestep edges, no labels, thresholds fixed a priori):
+
+- peel node: one input and one or two outputs (payment + change shape);
+- longest run of peel nodes upstream and downstream of the transaction (capped at 100);
+- neighbour motif mix: share of parents that fan out or are peel nodes, and of children that are fan-ins or peel nodes;
+- distinct ancestors and descendants within 3 steps;
+- proximity (1/d, d ≤ 4) below a distribution hub (out-degree ≥ 10) and above a consolidation hub (in-degree ≥ 10).
+
+Like M3, they are **shape-based proxies**. Before the pre-registration, a label-free check found no directed cycles on Elliptic, so a planned cycle feature would be constant and was dropped (disclosed). Tests check hand-computed values, row alignment under relabelling, the absence of label input, duplicate edges, and that later timesteps cannot change earlier features.
+
+**Protocol.**
+
+- Six tuned configurations get exactly the M2 tuning protocol: the same 20 trials from the same sampler stream (verified trial by trial at lock time), tuning seeds 1001/1002, validation PR-AUC selection, and test labels set to −1 in memory. Each tuned M8 model therefore had the same tuning budget as its M2 counterpart.
+- Lock `mode_a_elliptic/configs/m8_selected_configs.json`, commit `369180b`, made before any M8 test metric.
+- 10 final seeds (the M2 seeds). M2 and M3 counterparts are reused from their bit-identically reproducible final runs.
+- 9 primary comparisons, exact Wilcoxon, Holm across all 9 per metric.
+- Runs: tune `outputs/mode_a/runs/m8_tune_20261122/`, final `m8_final_20261122/`, stats `m8_stats_20261122/`, exploration `m8_explore_20261122/` (run after the pre-registration commit).
+
+**Training-period exploration** (ts 1–30, descriptive only):
+
+- Illicit transactions start much longer downstream peel runs (mean 4.9 vs 1.1, ratio 4.3).
+- They sit close below a distribution hub far less often (ratio 0.20).
+- They have about half the 3-hop reach of licit transactions.
+- `log_reach_up3` is largely redundant with M3's 2-hop count (r = 0.92).
+
+**Validation (tuning) vs test, PR-AUC:**
+
+| Model | M2 (165) val | M8 tuned val | M2 test | M8 test (173T / 184) |
+|---|---|---|---|---|
+| RF | 0.993 | 0.993 / 0.993 | 0.791 | 0.792 / 0.792 |
+| HybridGCN | 0.941 | 0.964 / 0.964 | 0.668 | 0.658 / 0.668 |
+| MLP | 0.962 (MLP-93) | 0.962 / 0.963 | 0.737 | 0.692 / 0.586 |
+
+The +0.023 validation gain of HybridGCN after re-tuning does **not** carry over to test, and MLP-112 loses 0.38 between validation and test.
+
+**Test results** (10 seeds, mean ± SD):
+
+| Model | Features | Tuned | F1 | PR-AUC |
+|---|---|---|---|---|
+| RF-165 (M2) | 165 | yes | 0.773 ± 0.019 | 0.791 ± 0.002 |
+| RF-173T | 165 + 8 | yes | 0.784 ± 0.013 | 0.792 ± 0.001 |
+| RF-184 | 165 + 8 + 11 | yes | 0.789 ± 0.011 | 0.792 ± 0.001 |
+| HybridGCN-165 (M2) | 165 | yes | 0.665 ± 0.067 | 0.668 ± 0.068 |
+| HybridGCN-173T | 165 + 8 | yes | 0.629 ± 0.034 | 0.658 ± 0.041 |
+| HybridGCN-184 | 165 + 8 + 11 | yes | 0.649 ± 0.038 | 0.668 ± 0.042 |
+| MLP-93 (M2) | 93 | yes | 0.731 ± 0.023 | 0.737 ± 0.008 |
+| MLP-101T | 93 + 8 | yes | 0.698 ± 0.055 | 0.692 ± 0.044 |
+| MLP-112 | 93 + 8 + 11 | yes | 0.638 ± 0.019 | 0.586 ± 0.080 |
+| RF-8 (M3) | 8 only | no | 0.174 ± 0.002 | 0.100 ± 0.000 |
+| RF-19 | 8 + 11 only | no | 0.206 ± 0.001 | 0.177 ± 0.001 |
+
+**Primary comparisons** (Holm over 9 per metric; full table with bootstrap CIs in `m8_stats_20261122/stats.md`):
+
+| Question | Comparison (a − b) | Δ PR-AUC (a better) | Holm p | Δ F1 (a better) | Holm p |
+|---|---|---|---|---|---|
+| (1) re-tune M3 | RF-173T − RF-165 | +0.001 (6/10) | 1.00 | +0.011 (7/10) | 0.97 |
+| | HybridGCN-173T − HybridGCN-165 | −0.010 (2/10) | 1.00 | −0.036 (2/10) | 0.97 |
+| | MLP-101T − MLP-93 | **−0.045 (1/10)** | **0.041** | −0.033 (3/10) | 0.63 |
+| (2) motifs beyond M3 | RF-184 − RF-173T | −0.000 (3/10) | 1.00 | +0.004 (5/10) | 0.98 |
+| | HybridGCN-184 − HybridGCN-173T | +0.009 (6/10) | 1.00 | +0.020 (7/10) | 0.97 |
+| | MLP-112 − MLP-101T | **−0.105 (1/10)** | **0.031** | −0.060 (2/10) | 0.22 |
+| (3) overall | RF-184 − RF-165 | +0.000 (6/10) | 1.00 | +0.015 (7/10) | 0.45 |
+| | HybridGCN-184 − HybridGCN-165 | −0.001 (4/10) | 1.00 | −0.016 (3/10) | 0.98 |
+| | MLP-112 − MLP-93 | **−0.151 (0/10)** | **0.018** | **−0.094 (0/10)** | **0.018** |
+
+**Answer under the pre-registered decision rule.**
+
+- **No feature set helps any model** on either metric.
+- **RF and HybridGCN: no significant effect** for all three questions. Re-tuning does not unlock the M3 features, and the motifs add nothing beyond them.
+- **MLP: the extra features hurt.** Re-tuned MLP-101T is below MLP-93 on PR-AUC, MLP-112 is below MLP-101T, and MLP-112 is below MLP-93 on both metrics (0/10 seeds). Validation did not detect this: MLP-112 had the *highest* MLP validation PR-AUC.
+
+**Exploratory (unadjusted).**
+
+- The motifs carry signal on their own: RF-19 − RF-8 PR-AUC +0.078, 10/10 seeds. That signal is redundant once the 165 features are present.
+- RF-184 still beats HybridGCN-184 on every seed (PR-AUC +0.124), so the M2 ranking is unchanged.
+- No model improves after ts 43: late-window F1 ≤ 0.026 everywhere.
+
+**Interpretation.** M8 closes the main M3 limitation. With an equal tuning budget, neither the M3 structural features nor the richer M8 motifs improve detection. For a model without trees or message passing (MLP) they make it worse, plausibly by adding features whose relation to the label shifts after the training period, which validation (ts 31–34) is too close in time to reveal. This is an interpretation, not a tested mechanism. The result strengthens the M3 reading: on Elliptic, forensic-style topology is already captured by the 165 features (especially the 72 aggregated ones) and adds no usable information.
+
+**Reproducibility.** A from-scratch retrain of seed 42 for all seven M8 configurations reproduces the saved predictions bit-identically (max abs diff 0.0; `outputs/mode_a/runs/m8_final_20261122/verify_retrain.json`).
+
+**Disclosures.** Tuning was started in two parallel lanes; the HybridGCN lane was stopped after one completed trial because of CPU contention and resumed with `--resume` after the other lane finished. Each run is deterministic and independent, so only wall time changed.
+
 ## 10. Discussion
 
 ### What the evidence supports (M1 and M2 agree)
@@ -454,6 +546,7 @@ Checks:
 8. **Forensic-style structural features (M3) give no significant improvement** to RF, MLP or HybridGCN, although chain-like shapes are more common among illicit training transactions.
 9. **Combining HybridGCN with the random forest (M4) does not beat the random forest alone** (PR-AUC −0.007, significant; F1 +0.016, not significant), and the validation-chosen HybridGCN weight is 0–0.2.
 10. **Architectural upgrades (M5) do not make HybridGCN competitive.** The combined Advanced HybridGCN (V7) is significantly below RF-165 and not significantly different from the original design (V0). The best single upgrade (multi-scale, V5) only matches MLP-93. Validation rankings did not transfer to test (ρ = −0.40).
+11. **Re-tuning does not rescue the structural features, and richer forensic motifs (M8) add nothing.** Under an equal tuning budget, no feature set helps RF, HybridGCN or MLP; for MLP the extra features significantly hurt (MLP-112 − MLP-93 PR-AUC −0.151, Holm p = 0.018, 0/10 seeds).
 
 Plausible reasons why the graph adds little, both hypotheses not tested here:
 
@@ -482,7 +575,8 @@ It is not a new state-of-the-art detector. M5 shows that this conclusion survive
 - Only 10 seeds, so the smallest attainable Holm-adjusted p is 0.0078. The tests show consistent direction, not effect size; effect sizes are the mean differences and bootstrap intervals.
 - The bootstrap uses 15 test timesteps, 7 of them almost signal-free, so its intervals are wide and depend on the collapse.
 - M4 was conceived after seeing the M2 results (disclosed); its analysis plan was fixed before computing it.
-- M3 reuses the M2 hyperparameters instead of re-tuning with the new features; a re-tuned model might use them better.
+- M3 reuses the M2 hyperparameters instead of re-tuning with the new features. M8 (section 9c) re-tunes with the same budget and finds no benefit either, so this limitation is now addressed.
+- M8's motif features saturate at a peel-run cap of 100, and one of them is largely redundant with an M3 feature (r = 0.92); both were fixed a priori and disclosed.
 - M5 is post hoc (disclosed). Its validation-only selection proved unreliable (ρ = −0.40 between validation and test rankings), so the V7 composition, chosen by the pre-registered validation rule, is not the best test configuration. Picking V5 after seeing the test would be test-set selection and is not done.
 - M5 ran on a laptop and Kaggle CPU kernels (Python 3.12 vs 3.13, same pinned libraries). Cross-machine agreement is about 1e-4, not bit-identical; same-machine retrains are bit-identical.
 - In M5, most V0, V1, V3 and V4 final runs reached the 200-epoch cap.
@@ -509,7 +603,11 @@ It is not a new state-of-the-art detector. M5 shows that this conclusion survive
 | Saved results are exactly reproducible from the checkpoints | ✅ |
 | Forensic-style structural features (fan-in, chain, split-rejoin) improve detection | ❌ (no significant effect, M3) |
 | Chain-like shapes are more common among illicit transactions (training period) | ✅ (descriptive) |
-| Mode A detects sweeps, peeling chains or wash trading | ❌ (no addresses or amounts in Elliptic; the M3 features are proxies) |
+| Mode A detects sweeps, peeling chains or wash trading | ❌ (no addresses or amounts in Elliptic; the M3 and M8 features are proxies) |
+| Re-tuning with the M3 structural features improves detection | ❌ (M8: no significant effect for RF or HybridGCN; significantly worse for MLP) |
+| Forensic motif features (M8: peel runs, neighbour motifs, reach, hub proximity) improve detection | ❌ (no significant effect for RF or HybridGCN; MLP significantly worse) |
+| Illicit transactions start longer peel-like runs (training period) | ✅ (descriptive, M8 exploration) |
+| Higher validation PR-AUC after re-tuning predicts a better test result | ❌ (M8: HybridGCN val +0.023, test unchanged; MLP-112 best on val, worst on test) |
 | A HybridGCN + RF ensemble beats the random forest | ❌ (M4: PR-AUC slightly lower, F1 gain not significant) |
 | The Advanced HybridGCN (M5, V7) beats the random forest | ❌ (significantly worse, Holm p = 0.006, 0/10 seeds) |
 | The M5 components improve HybridGCN | ❌ (V7 − V0 not significant on either metric) |
