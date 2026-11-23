@@ -1,0 +1,130 @@
+{
+  "preregistration_sha256": "5476bbbf532daed93b4e1702bb462e6d4f14014011f182c771ef5a7628cb280b",
+  "tune_run_id": "m9_tune_20261123",
+  "selection_metric": "val_pr_auc",
+  "tie_break": [
+    "fewer_params",
+    "lower_trial_index"
+  ],
+  "configs": {
+    "RF-C51": {
+      "trial": 1,
+      "hyperparameters": {
+        "max_depth": 30,
+        "max_features": "sqrt",
+        "min_samples_leaf": 1,
+        "n_estimators": 500
+      },
+      "mean_val_pr_auc": 0.7181126858356213,
+      "val_pr_auc_per_seed": {
+        "1001": 0.714772974500214,
+        "1002": 0.7214523971710285
+      },
+      "mean_val_f1": 0.7088178294573644,
+      "n_params": 635666,
+      "mean_best_epoch": null,
+      "m1_default_mean_val_pr_auc": 0.7159821361008606,
+      "n_trials_evaluated": 20,
+      "rank_of_m1_default": 8
+    },
+    "RF-C51A": {
+      "trial": 2,
+      "hyperparameters": {
+        "max_depth": 15,
+        "max_features": 0.3,
+        "min_samples_leaf": 10,
+        "n_estimators": 300
+      },
+      "mean_val_pr_auc": 0.7216341516440854,
+      "val_pr_auc_per_seed": {
+        "1001": 0.7207850654901374,
+        "1002": 0.7224832377980334
+      },
+      "mean_val_f1": 0.7234021206819792,
+      "n_params": 105966,
+      "mean_best_epoch": null,
+      "m1_default_mean_val_pr_auc": 0.7118560613368281,
+      "n_trials_evaluated": 20,
+      "rank_of_m1_default": 16
+    },
+    "HybridGCN-C51": {
+      "trial": 14,
+      "hyperparameters": {
+        "dropout": 0.1,
+        "focal_alpha": 0.5,
+        "focal_gamma": 2.0,
+        "hidden_dim": 64,
+        "lr": 0.023554782113628554,
+        "patience": 15,
+        "weight_decay": 9.056639650844608e-06
+      },
+      "mean_val_pr_auc": 0.72560887108227,
+      "val_pr_auc_per_seed": {
+        "1001": 0.7177790637647254,
+        "1002": 0.7334386783998146
+      },
+      "mean_val_f1": 0.7153209109730849,
+      "n_params": 20738,
+      "mean_best_epoch": 45.5,
+      "m1_default_mean_val_pr_auc": 0.7083187826330068,
+      "n_trials_evaluated": 20,
+      "rank_of_m1_default": 3
+    },
+    "HybridGCN-C51A": {
+      "trial": 1,
+      "hyperparameters": {
+        "dropout": 0.2,
+        "focal_alpha": 0.75,
+        "focal_gamma": 0.0,
+        "hidden_dim": 32,
+        "lr": 0.007360406443577418,
+        "patience": 25,
+        "weight_decay": 0.00012370430570513875
+      },
+      "mean_val_pr_auc": 0.8915883865007656,
+      "val_pr_auc_per_seed": {
+        "1001": 0.8932155494673885,
+        "1002": 0.8899612235341426
+      },
+      "mean_val_f1": 0.8278434647943691,
+      "n_params": 6786,
+      "mean_best_epoch": 70.0,
+      "m1_default_mean_val_pr_auc": 0.8361633774156971,
+      "n_trials_evaluated": 20,
+      "rank_of_m1_default": 4
+    },
+    "FusionGCN-C51A": {
+      "trial": 8,
+      "hyperparameters": {
+        "dropout": 0.5,
+        "focal_alpha": 0.9,
+        "focal_gamma": 0.0,
+        "hidden_dim": 64,
+        "lr": 0.003773294643998601,
+        "patience": 25,
+        "weight_decay": 0.0001295674291321121
+      },
+      "mean_val_pr_auc": 0.7537488617302774,
+      "val_pr_auc_per_seed": {
+        "1001": 0.6456162987643936,
+        "1002": 0.8618814246961612
+      },
+      "mean_val_f1": 0.7103792703457801,
+      "n_params": 26050,
+      "mean_best_epoch": 59.0,
+      "m1_default_mean_val_pr_auc": 0.7339813735678924,
+      "n_trials_evaluated": 20,
+      "rank_of_m1_default": 3
+    }
+  },
+  "tune_dir": "outputs/mode_a/runs/m9_tune_20261123",
+  "trials_sha256": {
+    "RF-C51": "da3f663e8273eee8572c1b6db7c0eabfe403d943368bdf5e0c28da0601650a1c",
+    "RF-C51A": "2f4964282c1b53a27529b76749c0ab3e8ec564e75197a01d0b1eaad5e56ce412",
+    "HybridGCN-C51": "a66b155dbaa1f5b8f666a248693783fc5a7583fffdd3dbb4bec329ce080e55fd",
+    "HybridGCN-C51A": "ccf4731378216c6a944e62557f087720b3cb20bea6bf766c92b8b74693a10fe9",
+    "FusionGCN-C51A": "fde2fac4f9c59b90457c6be312c446c48e1e27930cf3ec226c21740248b28ae4"
+  },
+  "m2_trial_stream": true,
+  "test_overrides_used": false
+}
