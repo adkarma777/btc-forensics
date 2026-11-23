@@ -6,6 +6,7 @@ outputs/
 
 # Large datasets (protected by data/MANIFEST.sha256 and the external backup, not by git)
 data/elliptic_bitcoin_dataset/
+data/ellipticpp/
 *.zip
 # Small datasets/fixtures under data/mode_a/fixtures/ and data/mode_b/ stay tracked.
 

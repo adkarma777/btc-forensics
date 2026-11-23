@@ -44,6 +44,7 @@ from mode_a_elliptic.graph_builder import filter_temporal_edges
 from shared.graph_builder import build_directed_sparse_laplacians, build_sparse_normalized_laplacian
 from mode_a_elliptic.models import (
     DirectedHybridGCN,
+    FusionHybridGCN,
     HybridGCN,
 )
 from shared.models import (
@@ -509,6 +510,61 @@ def train_eval_hybrid_gcn(
     metrics["seed"] = seed
     metrics["evaluation_mode"] = evaluation_mode
     _fill_record(record, model=model, kind="torch", model_class="HybridGCN", ctor_kwargs=ctor, graph="symmetric",
+                 feature_dim=int(x_tensor.shape[1]), threshold=opt_thresh, val_probs=val_probs, all_probs=all_probs,
+                 test_probs=test_probs,
+                 hyperparameters={"lr": lr, "hidden_dim": hidden_dim, "dropout": dropout, "weight_decay": weight_decay,
+                                  "focal_alpha": focal_alpha, "focal_gamma": focal_gamma, "patience": patience},
+                 n_params=_n_params(model), best_epoch=best_epoch, epochs_run=epochs_run,
+                 stopped_early=epochs_run < epochs, max_epochs=epochs, best_val_f1_training=float(best_val_f1),
+                 **_val_summary(dataset.labels[splits.val_mask], val_probs, opt_thresh))
+    return metrics, all_probs, opt_thresh
+
+
+# ── M9: tri-encoder Fusion HybridGCN (Mode A model + causal address heuristics) ──
+
+def train_eval_fusion_gcn(
+    dataset: EllipticDataset,
+    splits: TemporalSplits,
+    local_dim: int,
+    agg_dim: int,
+    evaluation_mode: str = "temporal",
+    model_name: str = "Fusion HybridGCN",
+    seed: int = 42,
+    epochs: int = 100,
+    lr: float = 0.005,
+    hidden_dim: int = 64,
+    patience: int = 15,
+    dropout: float = 0.2,
+    weight_decay: float = 1e-4,
+    focal_alpha: float = 0.75,
+    focal_gamma: float = 2.0,
+    record: Optional[Dict[str, Any]] = None,
+    evaluate_test: bool = True,
+) -> Tuple[Dict[str, Any], Optional[np.ndarray], float]:
+    """Same training/evaluation path as train_eval_hybrid_gcn (identical loop, early stopping,
+    per-period graphs, validation threshold); only the model class differs (FusionHybridGCN)."""
+    set_seed(seed)
+    x_tensor = torch.tensor(splits.x_scaled, dtype=torch.float32)
+    y_tensor = torch.tensor(dataset.labels, dtype=torch.long)
+    train_idx = torch.tensor(np.where(splits.train_mask)[0], dtype=torch.long)
+    val_idx = torch.tensor(np.where(splits.val_mask)[0], dtype=torch.long)
+    test_idx = torch.tensor(np.where(splits.test_mask)[0], dtype=torch.long)
+    train_adj, val_adj, test_adj = _sym_adjs(dataset, evaluation_mode)
+
+    ctor = {"in_dim": int(x_tensor.shape[1]), "local_dim": local_dim, "agg_dim": agg_dim, "hidden_dim": hidden_dim,
+            "out_dim": 2, "dropout": dropout}
+    model = FusionHybridGCN(**ctor)
+    criterion = FocalLoss(alpha=focal_alpha, gamma=focal_gamma)
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
+    best_val_f1, best_epoch, epochs_run = _train_graph_model(
+        model, criterion, optimizer, x_tensor, y_tensor, train_idx, val_idx, dataset.labels[splits.val_mask],
+        (train_adj,), (val_adj,), epochs, patience)
+    metrics, all_probs, opt_thresh, val_probs, test_probs = _finish_graph_model(
+        model, x_tensor, dataset.labels, splits, (train_adj,), (val_adj,), (test_adj,), val_idx, test_idx, evaluate_test)
+    metrics["model"] = model_name
+    metrics["seed"] = seed
+    metrics["evaluation_mode"] = evaluation_mode
+    _fill_record(record, model=model, kind="torch", model_class="FusionHybridGCN", ctor_kwargs=ctor, graph="symmetric",
                  feature_dim=int(x_tensor.shape[1]), threshold=opt_thresh, val_probs=val_probs, all_probs=all_probs,
                  test_probs=test_probs,
                  hyperparameters={"lr": lr, "hidden_dim": hidden_dim, "dropout": dropout, "weight_decay": weight_decay,

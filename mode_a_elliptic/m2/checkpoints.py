@@ -23,7 +23,7 @@ import torch
 import torch.nn.functional as F
 
 from mode_a_elliptic.graph_builder import filter_temporal_edges
-from mode_a_elliptic.models import DirectedHybridGCN, HybridGCN
+from mode_a_elliptic.models import DirectedHybridGCN, FusionHybridGCN, HybridGCN
 from mode_a_elliptic.m2.common import Data
 from shared.evaluate import find_optimal_threshold
 from shared.graph_builder import build_directed_sparse_laplacians, build_sparse_normalized_laplacian
@@ -31,7 +31,7 @@ from shared.models import SparseGCN, TabularMLP
 
 FORMAT = "btxc-m2-ckpt-v1"
 MODEL_CLASSES = {"TabularMLP": TabularMLP, "SparseGCN": SparseGCN, "HybridGCN": HybridGCN,
-                 "DirectedHybridGCN": DirectedHybridGCN}
+                 "DirectedHybridGCN": DirectedHybridGCN, "FusionHybridGCN": FusionHybridGCN}
 META_FIELDS = ("config", "feature_dim", "threshold", "best_epoch", "epochs_run", "stopped_early", "max_epochs",
                "hyperparameters", "n_params", "val_pr_auc", "val_f1")
 

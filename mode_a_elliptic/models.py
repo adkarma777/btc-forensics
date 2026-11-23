@@ -201,3 +201,47 @@ class DirectedHybridGCN(nn.Module):
 
         logits = self.head(h_dir2)
         return logits
+
+
+class FusionHybridGCN(nn.Module):
+    r"""
+    Milestone M9: tri-encoder HybridGCN (Mode A model + Mode B address heuristics).
+    Identical to HybridGCN except for a third encoder. Column layout of x:
+      [0, local_dim)                        transaction-intrinsic block       -> local encoder
+      [local_dim, local_dim + agg_dim)      neighbourhood (predecessor) block -> aggregated encoder
+      [local_dim + agg_dim, in_dim)         causal address heuristics         -> address encoder
+    Fusion: Linear(3d -> d) + LayerNorm + ReLU + Dropout, plus the h_local residual; then the same two
+    sparse GCN layers (skip after layer 1) and linear head as HybridGCN. LayerNorm only.
+    """
+    def __init__(self, in_dim: int, local_dim: int, agg_dim: int, hidden_dim: int = 64, out_dim: int = 2,
+                 dropout: float = 0.2):
+        super().__init__()
+        assert 0 < local_dim and 0 < agg_dim and local_dim + agg_dim < in_dim
+        self.in_dim, self.local_dim, self.agg_dim = in_dim, local_dim, agg_dim
+        self.addr_dim = in_dim - local_dim - agg_dim
+        self.hidden_dim, self.out_dim, self.dropout = hidden_dim, out_dim, dropout
+
+        def enc(d_in: int) -> nn.Sequential:
+            return nn.Sequential(nn.Linear(d_in, hidden_dim), nn.LayerNorm(hidden_dim), nn.ReLU(), nn.Dropout(dropout))
+
+        self.local_encoder = enc(local_dim)
+        self.agg_encoder = enc(agg_dim)
+        self.addr_encoder = enc(self.addr_dim)
+        self.fusion = nn.Sequential(nn.Linear(3 * hidden_dim, hidden_dim), nn.LayerNorm(hidden_dim), nn.ReLU(),
+                                    nn.Dropout(dropout))
+        self.gcn1 = SparseGCNLayer(hidden_dim, hidden_dim)
+        self.ln_gcn1 = nn.LayerNorm(hidden_dim)
+        self.gcn2 = SparseGCNLayer(hidden_dim, hidden_dim)
+        self.ln_gcn2 = nn.LayerNorm(hidden_dim)
+        self.head = nn.Linear(hidden_dim, out_dim)
+
+    def forward(self, x: torch.Tensor, norm_adj_sparse: torch.Tensor) -> torch.Tensor:
+        l, a = self.local_dim, self.local_dim + self.agg_dim
+        h_local = self.local_encoder(x[:, :l])
+        h_agg = self.agg_encoder(x[:, l:a])
+        h_addr = self.addr_encoder(x[:, a:])
+        h_fused = self.fusion(torch.cat([h_local, h_agg, h_addr], dim=-1)) + h_local
+        h1 = F.dropout(F.relu(self.ln_gcn1(self.gcn1(h_fused, norm_adj_sparse))), p=self.dropout,
+                       training=self.training) + h_fused
+        h2 = F.dropout(F.relu(self.ln_gcn2(self.gcn2(h1, norm_adj_sparse))), p=self.dropout, training=self.training)
+        return self.head(h2)

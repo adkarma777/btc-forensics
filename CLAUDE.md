@@ -8,12 +8,12 @@
 
 One project, two independent modules plus shared infrastructure (layout established by the 2026-11-15 architecture migration, `docs/migration/MIGRATION_LOG.md`):
 
-- **Mode A: Elliptic AML graph ML (`mode_a_elliptic/`).** The Elliptic benchmark (203,769 transactions, 234,355 directed edges, all intra-timestep, 49 timesteps, 165 features). Temporal splitting, LR/RF/MLP/SparseGCN baselines, the dual-encoder `HybridGCN`, `DirectedHybridGCN`, LayerNorm, Focal Loss, Integrated Gradients. Never uses raw UTXO data.
+- **Mode A: Elliptic AML graph ML (`mode_a_elliptic/`).** The Elliptic benchmark (203,769 transactions, 234,355 directed edges, all intra-timestep, 49 timesteps, 165 features). Temporal splitting, LR/RF/MLP/SparseGCN baselines, the dual-encoder `HybridGCN`, `DirectedHybridGCN`, LayerNorm, Focal Loss, Integrated Gradients. Never uses raw UTXO data. Exception: milestone M9 (Mode A + B fusion) reads the Elliptic++ address-transaction edge lists in `data/ellipticpp/` (address strings and Elliptic txIds only; never Elliptic++ labels, wallet features or transaction features) to compute causal address heuristics (`mode_a_elliptic/address_features.py`).
 - **Mode B: raw Bitcoin UTXO forensics (`mode_b_bitcoin/`).** Algorithms 1–4 (change-address heuristics, DSU clustering), sweep/peel/wash/dust indicators, 29-D feature extraction, D3.js dashboard. Never uses Elliptic data or labels. GNN training on its tensor is EXPERIMENTAL (`mode_b_bitcoin/experimental/`, RB-05).
 - **`shared/`**: only infrastructure used by both modes (seeding, metrics and threshold search, reporting, sparse adjacency, generic GCN/MLP layers, FocalLoss).
 - **`app/main.py`**: the single CLI that selects a mode (dispatch only).
 
-**Research status:** no validated benchmark result exists yet. E1–E6 (`checkpoints/mode_a/historical/`) were trained with test labels, and the Mode B CSVs are synthetic. Open issues: `docs/RESEARCH_BUG_LOG.md`. Discovery audit: `docs/CLAUDE_PROJECT_UNDERSTANDING.md`.
+**Research status:** no validated benchmark result exists yet. E1–E6 (`checkpoints/mode_a/historical/`) were trained with test labels, and the Mode B CSVs are synthetic. The Elliptic features themselves contain look-ahead address aggregates (RB-26, Safar et al. 2026): treat M1–M8 numbers as results on the published features, not as leakage-free estimates. Open issues: `docs/RESEARCH_BUG_LOG.md`. Discovery audit: `docs/CLAUDE_PROJECT_UNDERSTANDING.md`.
 
 ---
 
@@ -41,13 +41,15 @@ app/main.py                      unified CLI (runpy dispatch; imports neither mo
 mode_a_elliptic/                 config.py + configs/default.yaml, data_loader.py, temporal_split.py,
                                  graph_builder.py (filter_temporal_edges), models.py (HybridGCN, DirectedHybridGCN),
                                  baselines.py, train.py, elliptic_integration.py, ablations.py, explain.py,
-                                 audit_dataset.py, verify_adversarial_leakage.py, verify_deep_acceptance.py, tests/
+                                 audit_dataset.py, verify_adversarial_leakage.py, verify_deep_acceptance.py, tests/,
+                                 address_features.py + m9/ (M9 fusion; models.FusionHybridGCN)
 mode_b_bitcoin/                  tangle_heuristic_mapper.py, dust_attack.py, hybrid_feature_extractor.py,
                                  feature_extractor.py, tangle_renderer.py (D3.js), main.py,
                                  generate_presentation_dataset.py, experimental/train_npz.py, tests/
 shared/                          evaluate.py, models.py, graph_builder.py, reporting.py, seeding.py
 tests/                           test_architecture.py (boundaries), test_paths.py (data/output isolation), test_app_cli.py
 data/elliptic_bitcoin_dataset/   real Elliptic CSVs (gitignored; location fixed)
+data/ellipticpp/                 Elliptic++ AddrTx/TxAddr edge lists for M9 (gitignored; SHA-256 in m9_preregistration.yaml)
 data/mode_a/fixtures/, data/mode_b/synthetic/   synthetic data (see data/README.md, MANIFEST.sha256)
 checkpoints/mode_a/historical/   E1-E6 checkpoints + VALIDITY.md (historical, invalid as test results)
 outputs/mode_a/, outputs/mode_b/ all new results (gitignored)
@@ -71,6 +73,7 @@ archive/                         inactive, preserved material (archive/README.md
    - The feature CSV contains 167 columns: column 0 is `txId`, column 1 is `timestep`. Exactly 165 features (93 local, 72 aggregated) must be used as numerical inputs for the main benchmark (M1, M2, M4); `txId` and `timestep` are never inputs.
    - Exception: a pre-registered extension may append derived features, provided they are computed without labels, are row-aligned and leakage-tested, and are reported as a separate, clearly labelled experiment. Currently M3 (`mode_a_elliptic/structural_features.py`, 165 + 8 edge-list features) and M8 (`mode_a_elliptic/motif_features.py`, + 11 motif features, 184 total; `mode_a_elliptic/m8/`). The invalid 178-D bridge (RB-03) never qualifies.
    - Exception 2 (stacking): a pre-registered extension may append a label-derived score only if it is cross-fitted out-of-timestep (a training node's score never comes from a model that saw its timestep's labels; all edges are intra-timestep), the cross-fitting is unit-tested, a shuffled-label leakage gate passes, and results are reported as a separate, clearly labelled stacking experiment, never as a 165-feature benchmark result. Currently only T2G (M6 exploratory, M7 confirmatory: `mode_a_elliptic/m7/`).
+   - Exception 3 (address fusion, M9): label-free address heuristics may be appended if every column of a transaction at timestep t depends only on address activity of timesteps ≤ t (prior counts strictly < t; clustering at the end of t), this is unit-tested by truncation, the source edge lists are SHA-256-pinned, and the experiment uses the screened Elliptic set C51 (indices 0–20, 93–110, 117–128; RB-26). Reported as a separate, clearly labelled experiment, never as a 165-feature benchmark result. Currently only `mode_a_elliptic/address_features.py` (16 columns, `mode_a_elliptic/m9/`).
 5. **Masking Unknown Nodes:**
    - Unknown transactions (`class == -1`) must never contribute to supervised cross-entropy or focal losses.
 
