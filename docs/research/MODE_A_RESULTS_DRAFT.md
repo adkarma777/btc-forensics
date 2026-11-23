@@ -628,6 +628,107 @@ The +0.023 validation gain of HybridGCN after re-tuning does **not** carry over 
 
 **Disclosures.** Tuning was started in two parallel lanes; the HybridGCN lane was stopped after one completed trial because of CPU contention and resumed with `--resume` after the other lane finished. Each run is deterministic and independent, so only wall time changed.
 
+## 9f. M9: Mode A + Mode B fusion on leakage-screened inputs (C51 + 16 causal address features)
+
+**Why.** Šafář et al. (2026, FSI: Digital Investigation 57, 302124) show that Elliptic local features 23–94 are address aggregates computed at block 575,059, after the test period, and that features 131–166 summarise later (successor) spends (RB-26). M9 removes those columns and asks whether causal Mode B address heuristics can replace them.
+
+**Questions** (pre-registered, `mode_a_elliptic/configs/m9_preregistration.yaml`, commit `825e91c`):
+
+1. **Q1, fusion value.** Do 16 causal address heuristics improve detection beyond the screened Elliptic columns, for RF and for the graph model?
+2. **Q2, fusion vs tabular.** Does the Mode A + B fusion GNN beat RF given the same inputs?
+3. **Q3, leakage dependence.** How much do the models lose when the look-ahead, successor and unknown columns are removed (C51 vs the full 165)?
+
+**Inputs.**
+
+- **C51** = Elliptic column indices 0–20 (transaction-intrinsic) + 93–110 and 117–128 (predecessor aggregates of known meaning).
+- **A** = 16 address columns from `mode_a_elliptic/address_features.py`, computed from the Elliptic++ address–transaction edge lists. Only address strings and Elliptic txIds are used; no Elliptic++ labels or features are read. The edge lists are SHA-256-pinned.
+  - The columns cover: prior use of input and output addresses (counts, age, reuse share), fresh outputs, self-change, output to the input cluster, multi-input (co-spend) cluster size and age, a sweep flag and a peel flag.
+  - A transaction at timestep *t* sees only address activity of timesteps < *t*, plus the clustering at the end of *t*. A unit test checks this by truncation.
+- **Linkage gate** (label-free, `m9_verify_data_20261123`), passed:
+  - 99.53% of transactions have address edges;
+  - Elliptic features 7 and 15 are exact affine functions of the unique input/output address counts (R² = 1.0000 / 0.9996);
+  - 100% valid Base58Check;
+  - 99.99% of tx–tx edges share an output → input address.
+- **FusionGCN** (`models.FusionHybridGCN`) is a tri-encoder: 21 intrinsic | 30 predecessor | 16 address columns, fused and passed to the HybridGCN message-passing stack.
+
+**Protocol.**
+
+- Five tuned configurations follow exactly the M2 tuning protocol (20 trials, same sampler stream, tuning seeds 1001/1002, validation PR-AUC, test labels set to −1 in memory). RF-A reuses the RF-165 hyperparameters.
+- Lock `mode_a_elliptic/configs/m9_selected_configs.json`, commit `47a2ea6`, made before any M9 test metric.
+- 10 final seeds (the M2 seeds). RF-165 and HybridGCN-165 are reused from `m2_final_20261116`.
+- 5 primary comparisons, exact Wilcoxon, Holm × 5 per metric.
+- Runs: tune `outputs/mode_a/runs/m9_tune_20261123/`, final `m9_final_20261123/`, stats `m9_stats_20261123/`.
+
+**Validation (tuning) vs test, PR-AUC:**
+
+| Model | Columns | Params | Val (tuning) | Test (10 seeds) |
+|---|---|---|---|---|
+| RF-C51 | 51 | 635,666 | 0.718 | 0.598 |
+| RF-C51A | 51 + 16 | 105,966 | 0.722 | 0.649 |
+| HybridGCN-C51 | 51 | 20,738 | 0.726 | 0.271 |
+| HybridGCN-C51A | 51 + 16 | 6,786 | **0.892** | 0.293 |
+| FusionGCN-C51A | 21 \| 30 \| 16 | 26,050 | 0.754 | 0.396 |
+
+Validation was a poor guide for the graph models. HybridGCN-C51A had by far the best validation PR-AUC but loses 0.60 on test, and FusionGCN-C51A loses 0.36. RF loses 0.07–0.12.
+
+**Test results** (10 seeds, mean ± SD):
+
+| Model | Columns | F1 | PR-AUC | ROC-AUC |
+|---|---|---|---|---|
+| RF-165 (M2) | 165 | 0.773 ± 0.019 | 0.791 ± 0.002 | 0.934 ± 0.003 |
+| HybridGCN-165 (M2) | 165 | 0.665 ± 0.067 | 0.668 ± 0.068 | 0.880 ± 0.015 |
+| RF-C51 | C51 | 0.570 ± 0.004 | 0.598 ± 0.005 | 0.917 ± 0.004 |
+| RF-C51A | C51 + A | 0.596 ± 0.006 | 0.649 ± 0.003 | 0.914 ± 0.004 |
+| HybridGCN-C51 | C51 | 0.294 ± 0.111 | 0.271 ± 0.131 | 0.747 ± 0.061 |
+| HybridGCN-C51A | C51 + A | 0.389 ± 0.074 | 0.293 ± 0.026 | 0.844 ± 0.017 |
+| FusionGCN-C51A | C51 + A (tri-encoder) | 0.476 ± 0.055 | 0.396 ± 0.108 | 0.842 ± 0.031 |
+| RF-A | A only | 0.291 ± 0.000 | 0.166 ± 0.002 | 0.745 ± 0.003 |
+
+**Primary comparisons** (Holm over 5 per metric; bootstrap CIs in `m9_stats_20261123/stats.md`). Each cell shows the difference (a − b), the number of seeds where a is better, and the Holm p.
+
+| Question | Comparison (a − b) | Δ PR-AUC (a better), Holm p | Bootstrap 95% CI | Δ F1 (a better), Holm p |
+|---|---|---|---|---|
+| Q1 | RF-C51A − RF-C51 | **+0.051 (10/10), 0.010** | [+0.003, +0.111] | **+0.026 (10/10), 0.010** |
+| Q1 | FusionGCN-C51A − HybridGCN-C51 | **+0.125 (7/10), 0.049** | [+0.009, +0.241] | **+0.182 (10/10), 0.010** |
+| Q2 | FusionGCN-C51A − RF-C51A | **−0.253 (0/10), 0.010** | [−0.337, −0.154] | **−0.120 (0/10), 0.010** |
+| Q3 | RF-C51 − RF-165 | **−0.194 (0/10), 0.010** | [−0.319, −0.102] | **−0.203 (0/10), 0.010** |
+| Q3 | HybridGCN-C51 − HybridGCN-165 | **−0.397 (0/10), 0.010** | [−0.494, −0.279] | **−0.371 (0/10), 0.010** |
+
+**Answer under the pre-registered decision rule.**
+
+- **Q1: the causal address features help**, for RF and for the fusion GNN, on both metrics.
+  - **RF:** PR-AUC +0.051 on every seed. The F1 bootstrap CI over test timesteps, [−0.007, +0.060], includes 0, so the RF F1 gain is consistent across seeds but not across timesteps.
+  - **FusionGCN vs HybridGCN-C51:** the PR-AUC gain is just significant (Holm p = 0.049, 7/10 seeds); the F1 gain holds on all 10 seeds.
+- **Q2: no. The fusion GNN is far below RF given the same inputs** (PR-AUC −0.25, 0/10 seeds). This repeats the M2 ranking (RF > HybridGCN), and the gap is larger on the screened inputs.
+- **Q3: the M2 performance depends heavily on the excluded columns.**
+  - **RF:** loses 0.19 PR-AUC and 0.20 F1.
+  - **HybridGCN:** loses 0.40 on both.
+  - **After adding the 16 causal address columns,** RF-C51A is still 0.14 PR-AUC below RF-165. The address heuristics replace about a quarter of the lost PR-AUC.
+  - This is evidence that M1–M8 performance relies on the columns that Šafář et al. identify as look-ahead, successor or unknown. It is **not** a proof that every excluded column leaks: some may carry legitimate information.
+
+**Exploratory (unadjusted).**
+
+- **Tri-encoder vs appending:** the tri-encoder beats appending A to the dual encoder (FusionGCN − HybridGCN-C51A: PR-AUC +0.104, 7/10, p = 0.027; F1 +0.087, 10/10, p = 0.002).
+- **Appending A to HybridGCN:** this alone does not significantly change PR-AUC (+0.022, 5/10, p = 0.56).
+- **A on its own** is weak (RF-A PR-AUC 0.166). It helps only in combination with C51.
+- **Late window:** every model collapses after ts 43 (late-window PR-AUC 0.02–0.10), as in M1–M8. On screened inputs, RF-C51 has a *higher* late-window PR-AUC (0.081) than RF-165 (0.044); RF-A is highest at 0.096. All of these are near the late-window base rate.
+
+**Interpretation.**
+
+- On leakage-screened inputs the best detector is still a random forest, now at PR-AUC 0.65 instead of 0.79.
+- The Mode B address heuristics add real, causal signal. They do not close the gap left by the look-ahead columns.
+- The graph models are much less stable without those columns (HybridGCN-C51 PR-AUC SD 0.13), and their validation scores over-predict test performance badly. ts 31–34 is too short a window to select GNN configurations reliably on these inputs. This is an interpretation, not a tested mechanism.
+- The fusion architecture is the best graph model of M9, but it gives no reason to prefer a GNN over RF.
+
+**Reproducibility.** A from-scratch retrain of seed 42 for all six M9 configurations reproduces the saved predictions bit-identically (max abs diff 0.0; `outputs/mode_a/runs/m9_final_20261123/verify_retrain.json`).
+
+**Disclosures.**
+
+- **Tuning:** three parallel lanes; all three processes were killed at the same moment by an external session restart (no Python error) and resumed with `--resume`.
+- **Final runs:** the FusionGCN lane (`c`) was stopped right after it wrote seed 2026. Its remaining seeds were run in lanes `d`/`e`/`f` (`--seeds`), so `provenance_c.json` still reads `running`. No (config, seed) was run twice, and the runner rejects duplicates.
+- Each run is deterministic and independent, so only wall time changed.
+- The verify retrain ran concurrently with the last final lanes.
+
 ## 10. Discussion
 
 ### What the evidence supports (M1 and M2 agree)
