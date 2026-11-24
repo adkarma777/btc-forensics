@@ -68,6 +68,9 @@ MODES: Dict[str, Dict[str, object]] = {
             "m9": Command("mode_a_elliptic.m9.run",
                           "Milestone M9: Mode A + Mode B fusion on leakage-screened inputs "
                           "(verify-data|tune|lock|final|verify|stats); TRAINS MODELS."),
+            "m10": Command("mode_a_elliptic.m10.run",
+                           "Milestone M10: gradient boosting + within-timestep graph features on leakage-screened inputs "
+                           "(tune|lock|final|verify|stats); TRAINS MODELS."),
             "integrate": Command("mode_a_elliptic.elliptic_integration",
                                  "Elliptic benchmark with transaction-level predictions and explanations (TRAINS MODELS)."),
             "ablate": Command("mode_a_elliptic.ablations",
