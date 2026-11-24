@@ -1,0 +1,74 @@
+{
+  "preregistration_sha256": "76ccc12efd7872bd895c256ad6d37350bf04a9e0b0c2e90dd472b018fd06d3ee",
+  "tune_dir": "outputs/mode_a/runs/m10_tune_20261124",
+  "selection_metric": "mean over tuning seeds of mean validation PR-AUC over the windows inner_27_30, val_31_34",
+  "tie_break": "lower trial index",
+  "configs": {
+    "HGB-C51": {
+      "trial": 0,
+      "hyperparameters": {
+        "learning_rate": 0.05,
+        "max_iter": 300,
+        "max_leaf_nodes": 31,
+        "max_depth": 4,
+        "min_samples_leaf": 80,
+        "l2_regularization": 5.0,
+        "max_features": 1.0,
+        "class_weight": "balanced"
+      },
+      "selection_score": 0.800274566766831,
+      "val_pr_auc_windows": {
+        "inner_27_30": 0.829606085010303,
+        "val_31_34": 0.7709430485233589
+      },
+      "default_selection_score": 0.800274566766831,
+      "rank_of_default": 1
+    },
+    "HGB-C51N": {
+      "trial": 15,
+      "hyperparameters": {
+        "learning_rate": 0.09192490502245364,
+        "max_iter": 600,
+        "max_leaf_nodes": 15,
+        "max_depth": 6,
+        "min_samples_leaf": 160,
+        "l2_regularization": 11.206362541632885,
+        "max_features": 0.3,
+        "class_weight": "balanced"
+      },
+      "selection_score": 0.8557469458890928,
+      "val_pr_auc_windows": {
+        "inner_27_30": 0.8802850085323872,
+        "val_31_34": 0.8312088832457984
+      },
+      "default_selection_score": 0.8392570300207254,
+      "rank_of_default": 4
+    },
+    "HGB-C51AbN": {
+      "trial": 15,
+      "hyperparameters": {
+        "learning_rate": 0.09192490502245364,
+        "max_iter": 600,
+        "max_leaf_nodes": 15,
+        "max_depth": 6,
+        "min_samples_leaf": 160,
+        "l2_regularization": 11.206362541632885,
+        "max_features": 0.3,
+        "class_weight": "balanced"
+      },
+      "selection_score": 0.8642572219788701,
+      "val_pr_auc_windows": {
+        "inner_27_30": 0.8879236525629408,
+        "val_31_34": 0.8405907913947994
+      },
+      "default_selection_score": 0.8377774341983283,
+      "rank_of_default": 10
+    }
+  },
+  "trials_sha256": {
+    "HGB-C51": "0e54cfc3f3345e6468f4d5ccf3dbedefd974438b53b725a1083891aaa7db068b",
+    "HGB-C51N": "74efaa994941fd1a46b13e9ef39b31c69a641071c6ef6b5e08ecf60c5d1eee3c",
+    "HGB-C51AbN": "c92a9318df03c07a166d75ec95a4984c1e8596a1192a9f28c3f9f6558c1b0804"
+  },
+  "test_overrides_used": false
+}
