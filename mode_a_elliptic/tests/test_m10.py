@@ -111,7 +111,7 @@ class TestRunner(unittest.TestCase):
         fdir = R.main(fin + ["--configs", "HGB-C51N", "HGB-C51AbN", "--lane", "b"])
         self.assertEqual(len(R._read_runs(fdir)), 8)
         R.main(["verify", "--final", fdir, "--lock", lock, "--seed", "42", *self._common(FIX)])
-        with open(os.path.join(fdir, "verify_retrain.json"), encoding="utf-8") as f:
+        with open(os.path.join(fdir, "verify_retrain_main.json"), encoding="utf-8") as f:
             self.assertTrue(json.load(f)["all_identical"])
 
 

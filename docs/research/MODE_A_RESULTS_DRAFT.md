@@ -729,6 +729,85 @@ Validation was a poor guide for the graph models. HybridGCN-C51A had by far the 
 - Each run is deterministic and independent, so only wall time changed.
 - The verify retrain ran concurrently with the last final lanes.
 
+## 9g. M10: gradient boosting + within-timestep graph features on leakage-screened inputs
+
+**Why M10.** M9 left two gaps:
+
+- the best leakage-screened model was a random forest (RF-C51A, test PR-AUC 0.649), and every graph network trailed it;
+- selecting models on the four validation timesteps was unreliable (HybridGCN-C51A: validation 0.892, test 0.293).
+
+M10 asks whether a tabular learner can use the transaction graph better than the GNNs, under exactly the M9 input rules.
+
+**Inputs (all label-free).**
+
+- **C51:** the 51 screened Elliptic columns of M9.
+- **N:** for each transaction, its in-degree and out-degree, and the mean and maximum of the features over its predecessors and over its successors (`mode_a_elliptic/neighbour_features.py`). All Elliptic edges are intra-timestep, so a transaction's aggregates depend only on rows of its own timestep. This is the information one GCN layer already uses, and it is unit-tested by perturbing and truncating other timesteps.
+- **Ab:** the 5 binary M9 address flags (self-change, one fresh output, change to the inputs' cluster, sweep, peel-like). The other 11 address columns (prior counts, ages, cluster sizes) are running totals that grow with the observed history. They degraded the inner validation window in exploration, so M10 leaves them out.
+
+**Protocol.**
+
+- Pre-registration 84f61de, committed before any M10 tuning or test run.
+- **Learner:** sklearn HistGradientBoosting (HGB), no early stopping.
+- **Tuning:** 20 trials from a fixed sampler, seeds 1001/1002. Each trial is scored on two windows: inner (train ts 1–26, score 27–30, inside the training period) and official (train 1–30, score 31–34). Selection uses the mean of the two.
+- **Threshold:** calibrated on ts 31–34 only, as in M2–M9.
+- **Lock:** 2ea41be, committed before any test metric.
+- **Final runs:** 10 seeds. The M9 and M2 counterparts are read from their saved predictions, so the comparisons are seed-paired on the same test index.
+- **Statistics:** exact Wilcoxon, Holm across the 4 primary comparisons per metric.
+- **Decision rule:** a comparison counts as significant only if Holm p < 0.05 **and** the hierarchical-bootstrap 95% CI (seeds × test timesteps) excludes 0. The second condition is needed because HGB-C51 (max_features = 1.0) is deterministic: its 10 seeds are identical, which makes a Wilcoxon p carry no evidence on its own.
+
+**Disclosure.** The M10 design was chosen from two exploration rounds on validation labels, with test labels masked in memory: HGB over RF, the neighbour aggregates, the 5 flags instead of all 16, and dropping per-timestep ranking. M10's validation numbers are therefore optimistic. The test period was used once.
+
+**Test results** (ts 35–49, mean ± SD over 10 seeds; M9/M2 rows are the saved counterparts):
+
+| Config | Features | Test PR-AUC | Test F1 | ROC-AUC | Validation score (selection) |
+|---|---|---|---|---|---|
+| HGB-C51 | C51 | 0.600 ± 0.000 | 0.568 ± 0.000 | 0.905 | 0.800 |
+| HGB-C51N | C51 + N | 0.659 ± 0.005 | 0.608 ± 0.007 | 0.917 | 0.856 |
+| **HGB-C51AbN** | C51 + 5 flags + N | **0.694 ± 0.005** | **0.639 ± 0.007** | 0.926 | 0.864 |
+| RF-C51N (M9 RF-C51 hp) | C51 + N | 0.566 ± 0.004 | 0.600 ± 0.003 | 0.870 | — |
+| RF-C51 (M9) | C51 | 0.598 | 0.570 | 0.917 | — |
+| RF-C51A (M9 best) | C51 + 16 address | 0.649 | 0.596 | 0.914 | — |
+| FusionGCN-C51A (M9) | C51 + 16 address | 0.396 | 0.476 | 0.842 | — |
+| RF-165 (M2, leaky columns) | 165 | 0.791 | 0.773 | 0.934 | — |
+| HybridGCN-165 (M2, leaky columns) | 165 | 0.668 | 0.665 | 0.880 | — |
+
+**Primary comparisons** (difference a − b; Holm p; bootstrap 95% CI):
+
+| Question | a − b | Δ PR-AUC (seeds a better) | Holm p | CI | Δ F1 | CI | Decision |
+|---|---|---|---|---|---|---|---|
+| Q1 | HGB-C51AbN − RF-C51A | +0.045 (10/10) | 0.008 | [+0.013, +0.074] | +0.043 | [+0.009, +0.073] | improvement (both metrics) |
+| Q2 | HGB-C51N − HGB-C51 | +0.059 (10/10) | 0.008 | [−0.005, +0.134] | +0.041 | [+0.008, +0.073] | F1 improvement; PR-AUC not significant (CI includes 0) |
+| Q3 | HGB-C51AbN − HGB-C51N | +0.035 (10/10) | 0.008 | [+0.018, +0.047] | +0.031 | [+0.011, +0.058] | improvement (both metrics) |
+| Q4 | HGB-C51 − RF-C51 | +0.002 (6/10) | 0.19 | [−0.021, +0.025] | −0.002 | [−0.024, +0.016] | no significant effect |
+
+**Answers.**
+
+- **Q1: yes.** HGB on the screened columns + 5 address flags + neighbour aggregates is the best leakage-screened model so far: PR-AUC 0.694 vs 0.649, F1 0.639 vs 0.596.
+- **Q2: partly.** Neighbour aggregates improve F1 significantly. The PR-AUC gain (+0.059 on every seed) is not significant across test timesteps. The gain is all in the early window (0.783 vs 0.727); in the late window HGB-C51N is lower (0.055 vs 0.079).
+- **Q3: yes.** On top of the graph features, the 5 Mode B flags add +0.035 PR-AUC and +0.031 F1.
+- **Q4: no.** The learner alone does not matter: HGB and RF tie on C51. The validation advantage of HGB (+0.05) did not transfer to test.
+
+**Exploratory (unadjusted).**
+
+- **Neighbour features need the right learner.** The same aggregates hurt the RF (RF-C51N − RF-C51: PR-AUC −0.032, 0/10). The RF ran with M9's RF-C51 settings, untuned, so this does not show that RF cannot use them.
+- **Against the graph networks.** HGB-C51AbN beats the M9 fusion GNN by +0.30 PR-AUC (10/10). On these inputs, explicit neighbour aggregation in a tree model uses the graph far better than message passing does.
+- **Against the leaky benchmark.** HGB-C51AbN is still 0.10 PR-AUC below RF-165 (0/10). It ties HybridGCN-165 (+0.025, p = 1.0), the M2 graph model that uses the look-ahead columns.
+- **Late window:** the collapse after ts 43 remains (late PR-AUC 0.03–0.08 for every model). M10 improves the early window (HGB-C51AbN 0.813 vs RF-C51A 0.766) and does not fix the late one.
+
+**Interpretation.**
+
+- Of the 0.19 PR-AUC lost when the look-ahead columns are removed (RF-165 → RF-C51), M9's address features recovered 0.05; M10 recovers 0.10, about half.
+- The gain comes from combining causal Mode B flags with within-timestep graph context, not from a better learner.
+- The validation-to-test gap narrowed (selection score 0.864 vs test 0.694, against 0.892 vs 0.293 for HybridGCN-C51A in M9). Validation still over-predicts test, partly because the feature design was chosen on validation.
+
+**Reproducibility.** From-scratch retrains of seed 42 reproduce the saved predictions bit-identically for all four configurations (max abs diff 0.0; `outputs/mode_a/runs/m10_final_20261124/verify_retrain_{a,b,c}.json`). Each configuration was retrained with the thread count of its final run.
+
+**Disclosures.**
+
+- **Tuning:** lanes ran with OMP_NUM_THREADS 2/3/3. After lane a finished, lanes b and c were stopped between rows and resumed with 4 threads (`--resume`). Tuning rows only enter selection, so this changes wall time only.
+- **Final runs:** lane a (HGB-C51, RF-C51N) used 2 threads; lanes b and c used 3.
+- **Code change after the final runs:** `m10 verify` gained a `--configs` filter and a per-lane output file, so that each configuration could be verified with its own thread count. No final run or statistic was affected.
+
 ## 10. Discussion
 
 ### What the evidence supports (M1 and M2 agree)

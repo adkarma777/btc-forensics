@@ -388,14 +388,16 @@ def cmd_verify(args):
     d, _ = load(m2pre, args.data_dir, args.address_dir, mask_test_labels=False)
     rows, ok = [], True
     for name, spec in pre["configs"].items():
+        if args.configs and name not in args.configs:
+            continue
         _, _, tp, _, _ = _run_one(name, spec, _hp(name, spec, pre, lock), d, seed, None, None)
         saved = np.load(os.path.join(args.final, "predictions", f"{name}_seed{seed}.npz"))["test_probs"]
         rows.append({"config": name, "seed": seed, "identical": bool(np.array_equal(saved, tp)),
                      "max_abs_diff": float(np.max(np.abs(saved - tp)))})
         ok &= rows[-1]["identical"]
         print(f"[m10-verify] {name:12s} identical={rows[-1]['identical']} max|d|={rows[-1]['max_abs_diff']}", flush=True)
-    out = os.path.join(args.final, "verify_retrain.json")
-    C.write_json(out, {"all_identical": ok, "rows": rows})
+    out = os.path.join(args.final, f"verify_retrain_{args.lane or 'main'}.json")
+    C.write_json(out, {"all_identical": ok, "rows": rows, "omp_num_threads": os.environ.get("OMP_NUM_THREADS")})
     return out
 
 
