@@ -13,7 +13,7 @@ One project, two independent modules plus shared infrastructure (layout establis
 - **`shared/`**: only infrastructure used by both modes (seeding, metrics and threshold search, reporting, sparse adjacency, generic GCN/MLP layers, FocalLoss).
 - **`app/main.py`**: the single CLI that selects a mode (dispatch only).
 
-**Research status:** no validated benchmark result exists yet. E1–E6 (`checkpoints/mode_a/historical/`) were trained with test labels, and the Mode B CSVs are synthetic. The Elliptic features themselves contain look-ahead address aggregates (RB-26, Safar et al. 2026): treat M1–M8 numbers as results on the published features, not as leakage-free estimates (M9: without the flagged columns RF test PR-AUC drops 0.79 → 0.60, 0.65 with causal address features; M10: 0.69 with gradient boosting on C51 + 5 address flags + within-timestep neighbour aggregates, the best leakage-screened result). Open issues: `docs/RESEARCH_BUG_LOG.md`. Discovery audit: `docs/CLAUDE_PROJECT_UNDERSTANDING.md`.
+**Research status:** no validated benchmark result exists yet. E1–E6 (`checkpoints/mode_a/historical/`) were trained with test labels, and the Mode B CSVs are synthetic. The Elliptic features themselves contain look-ahead address aggregates (RB-26, Safar et al. 2026): treat M1–M8 numbers as results on the published features, not as leakage-free estimates (M9: without the flagged columns RF test PR-AUC drops 0.79 → 0.60, 0.65 with causal address features; M10: 0.69 with gradient boosting on C51 + 5 address flags + within-timestep neighbour aggregates; M11: 0.72 adding causal, label-derived address taint, the best leakage-screened result). Open issues: `docs/RESEARCH_BUG_LOG.md`. Discovery audit: `docs/CLAUDE_PROJECT_UNDERSTANDING.md`.
 
 ---
 
@@ -43,7 +43,8 @@ mode_a_elliptic/                 config.py + configs/default.yaml, data_loader.p
                                  baselines.py, train.py, elliptic_integration.py, ablations.py, explain.py,
                                  audit_dataset.py, verify_adversarial_leakage.py, verify_deep_acceptance.py, tests/,
                                  address_features.py + m9/ (M9 fusion; models.FusionHybridGCN),
-                                 neighbour_features.py + m10/ (M10 gradient boosting + graph features)
+                                 neighbour_features.py + m10/ (M10 gradient boosting + graph features),
+                                 taint_features.py + m11/ (M11 causal address taint, label-derived)
 mode_b_bitcoin/                  tangle_heuristic_mapper.py, dust_attack.py, hybrid_feature_extractor.py,
                                  feature_extractor.py, tangle_renderer.py (D3.js), main.py,
                                  generate_presentation_dataset.py, experimental/train_npz.py, tests/

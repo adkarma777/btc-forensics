@@ -1,6 +1,6 @@
 # Mode A Results: Leakage-Audited Illicit-Transaction Detection on Elliptic
 
-**Status:** DRAFT; M1–M8 complete. Sources:
+**Status:** DRAFT; M1–M11 complete. Sources:
 
 - M1: frozen run `outputs/mode_a/runs/m1_baseline_20261115/`, independently recomputed in `docs/research/M1_INDEPENDENT_VERIFICATION_REPORT.md` (verdict: PASS WITH LIMITATIONS).
 - M2 tuning: `outputs/mode_a/runs/m2_tune_20261115/` (validation only, test labels masked).
@@ -14,6 +14,7 @@
 - M6 (rolling-origin validation, post hoc): pre-registration `mode_a_elliptic/configs/m6_preregistration.yaml` and lock `m6_selected_configs.json` (commit `8c87042`, before any M6 test metric), development `outputs/mode_a/kaggle_m6/returned/`, final `outputs/mode_a/runs/m6_final_20261119/`, statistics `outputs/mode_a/runs/m6_stats_20261119/`.
 - M7 (T2G stacking defence): pre-registration `mode_a_elliptic/configs/m7_preregistration.yaml` and lock `m7_selected_configs.json` (commit `2de3aea`, before any M7 run), final `outputs/mode_a/runs/m7_final_20261120/`, statistics `outputs/mode_a/runs/m7_stats_20261120/`.
 - M8 (forensic motif features + re-tuning): pre-registration `mode_a_elliptic/configs/m8_preregistration.yaml` (commit `9702c60`), tuning `outputs/mode_a/runs/m8_tune_20261122/`, lock `mode_a_elliptic/configs/m8_selected_configs.json` (commit `369180b`, before any M8 test metric), final `outputs/mode_a/runs/m8_final_20261122/`, statistics `outputs/mode_a/runs/m8_stats_20261122/`.
+- M11 (causal address taint, leakage-screened): pre-registration `mode_a_elliptic/configs/m11_preregistration.yaml` (commit `abd8218`), real-data gate `outputs/mode_a/runs/m11_verify_data_20261207/`, tuning `m11_tune_20261207/` (Kaggle), lock `mode_a_elliptic/configs/m11_selected_configs.json` (commit `dd2f77c`, before any M11 test metric), final `m11_final_20261208/` (Kaggle), statistics `m11_stats_20261208/`.
 
 **Rule for this document:** a claim appears here only if the saved artifacts support it. Claims ruled out by the M1 verification (section 12.10) are not made: superiority of HybridGCN or of graph learning, statistical significance beyond the stated tests, and any causal explanation of the temporal drift.
 
@@ -808,6 +809,103 @@ M10 asks whether a tabular learner can use the transaction graph better than the
 - **Final runs:** lane a (HGB-C51, RF-C51N) used 2 threads; lanes b and c used 3.
 - **Code change after the final runs:** `m10 verify` gained a `--configs` filter and a per-lane output file, so that each configuration could be verified with its own thread count. No final run or statistic was affected.
 
+## 9h. M11: causal address taint on leakage-screened inputs (cross-timestep links through addresses)
+
+**Why M11.** Elliptic's transaction edges never cross timesteps, but addresses do. A transaction can be linked to earlier, already-labelled transactions through the addresses it spends from or pays to, and through those addresses' multi-input clusters. This is the information a compliance blacklist uses. M11 asks whether it improves on M10's best leakage-screened model.
+
+**Taint columns (T, 10, label-derived; `mode_a_elliptic/taint_features.py`).**
+
+- Whether an input or output address, or the inputs'/outputs' multi-input cluster, took part in a known-illicit or a known-licit transaction (binary flags and shares; no running totals).
+- **Label rule:** a row at timestep *t* reads only labels of timesteps ≤ min(*t* − 1, *H*). It never reads its own timestep (so never its own label) and never a test label. *H* = 30 for training and threshold calibration, *H* = 34 for the test period, and *H* = the last training timestep inside each tuning window.
+- Guarded four ways:
+  - unit tests (own-timestep, future and after-*H* label perturbation; truncation);
+  - a real-data gate: invented test labels change no row (`m11_verify_data_20261207`, passed);
+  - tuning rows and final predictions bit-identical when every test label is flipped (fixture);
+  - a permuted-label gate at test time.
+- Reported as a separate, label-derived stacking-type experiment (CLAUDE.md invariant 4, exception 2), never as a 165-feature result.
+
+**Protocol.**
+
+- Pre-registration `abd8218`, committed before any M11 run. No validation or test score of any taint feature was computed before it (stricter than M10).
+- Learner and search space identical to M10 (HGB, 20 trials, seeds 1001/1002).
+- Selection is rolling-origin over three windows inside ts 1–34 (train ≤22/≤26/≤30, score the next four timesteps).
+- Lock `dd2f77c`, committed before any M11 test metric.
+- 10 final seeds, exact Wilcoxon, Holm over 3 primary comparisons per metric. Decision rule as M10 (Holm p < 0.05 **and** hierarchical-bootstrap CI excluding 0), and only if the leakage gate passes.
+- Controls:
+  - HGB-C51AbN-R: the M10 model re-tuned under the M11 protocol;
+  - HGB-C51AbTN-ShufT: taint built from labels shuffled within each timestep, so the same transactions are labelled with the same per-timestep counts, but which ones are illicit is destroyed;
+  - HGB-C51AbTN-PermAll: the leakage gate, with all known labels of ts ≤ 34 permuted for fitting, threshold and taint.
+- Runs: tune `outputs/mode_a/runs/m11_tune_20261207/`, final `m11_final_20261208/`, stats `m11_stats_20261208/`.
+
+**Compute and reproducibility.**
+
+- Tuning, final runs and the retrain check ran on Kaggle CPU kernels. They used a git bundle of the committed code, SHA-256-checked data and the pinned `requirements.txt` versions (sklearn 1.9.0, numpy 2.5.2); verify-data, lock and stats ran on the laptop.
+- **Same-environment retrain** of seed 42: bit-identical for all 5 configurations (max abs diff 0.0).
+- **Cross-environment check:** M10's HGB-C51AbN seed 42, retrained on Kaggle with the committed M10 code, matches the saved laptop prediction to 5.6 × 10⁻¹⁷. The M11 control reproduces M10's saved predictions to 2.2 × 10⁻¹⁶ on all 10 seeds. Comparisons with M10/M9/M2 counterparts are therefore valid across environments.
+
+**Validation (selection) vs test, PR-AUC:**
+
+| Config | Selection score (3 windows) | Test |
+|---|---|---|
+| HGB-C51AbN-R (control) | 0.819 | 0.694 |
+| HGB-C51AbT (taint, no neighbours) | 0.899 | 0.674 |
+| HGB-C51AbTN (the M11 model) | 0.921 | 0.723 |
+
+Validation over-predicted the taint gain: +0.10 on selection, +0.03 on test. The scoring windows sit 1–4 timesteps after the label horizon; the test period sits 1–15 after it.
+
+**Leakage gate: PASSED.** With all labels up to ts 34 permuted, mean test PR-AUC is 0.090, below the limit of 0.115 (test prevalence 0.065 + 0.05). Disclosed: one of the 10 seeds (0.124) is above the limit; the pre-registered criterion is the mean. Per seed: 0.057–0.124.
+
+**Test results** (ts 35–49, 10 seeds, mean ± SD):
+
+| Model | Columns | F1 | PR-AUC | ROC-AUC | Precision | Recall |
+|---|---|---|---|---|---|---|
+| **HGB-C51AbTN** | C51 + 5 flags + 10 taint + neighbours | **0.657 ± 0.006** | **0.723 ± 0.005** | 0.931 | 0.669 | 0.647 |
+| HGB-C51AbN-R (control) | C51 + 5 flags + neighbours | 0.639 ± 0.007 | 0.694 ± 0.005 | 0.926 | 0.716 | 0.579 |
+| HGB-C51AbTN-ShufT | as TN, taint from shuffled labels | 0.601 ± 0.046 | 0.694 ± 0.004 | 0.932 | 0.617 | 0.618 |
+| HGB-C51AbT | C51 + 5 flags + 10 taint | 0.602 ± 0.000 | 0.674 ± 0.000 | 0.922 | 0.646 | 0.564 |
+| HGB-C51AbTN-PermAll (gate) | permuted labels | 0.127 ± 0.009 | 0.090 ± 0.023 | 0.578 | 0.069 | 0.896 |
+| HGB-C51AbN (M10, saved) | C51 + 5 flags + neighbours | 0.639 | 0.694 | 0.926 | 0.716 | 0.579 |
+| RF-C51A (M9, saved) | C51 + 16 address | 0.596 | 0.649 | 0.914 | 0.655 | 0.547 |
+| RF-165 (M2, leaky columns) | 165 | 0.773 | 0.791 | 0.934 | 0.828 | 0.726 |
+
+**Primary comparisons** (Holm over 3 per metric):
+
+| Question | a − b | Δ PR-AUC (a better) | Holm p | 95% CI | Δ F1 (a better) | Holm p | 95% CI | Decision |
+|---|---|---|---|---|---|---|---|---|
+| Q1 taint value | TN − AbN-R | +0.029 (10/10) | 0.006 | [+0.008, +0.058] | +0.018 (10/10) | 0.006 | [−0.010, +0.063] | PR-AUC improvement; F1 n.s. |
+| Q2 identity vs presence | TN − TN-ShufT | +0.029 (10/10) | 0.006 | [+0.010, +0.053] | +0.056 (10/10) | 0.006 | [+0.025, +0.093] | improvement (both) |
+| Q3 new best | TN − M10 AbN | +0.029 (10/10) | 0.006 | [+0.008, +0.058] | +0.018 (10/10) | 0.006 | [−0.010, +0.063] | PR-AUC improvement; F1 n.s. |
+
+Q1 and Q3 are numerically the same comparison. The rolling-origin re-tune selected the same trial (15) as M10, so the M11 control reproduces M10's saved model. Holm still counts them as two tests, which only makes the correction more conservative.
+
+**Answers under the pre-registered decision rule.**
+
+- **Q1: yes, on PR-AUC.** Causal address taint raises test PR-AUC by +0.029 on every seed, with a bootstrap CI above 0. The F1 gain (+0.018) is consistent across seeds but not across test timesteps.
+- **Q2: yes, on both metrics.** Taint built from shuffled labels gives no PR-AUC gain over the control (+0.000, 4/10 seeds, exploratory) and lowers F1. The gain therefore comes from **which addresses were linked to illicit activity**, not from which addresses have labelled history. This rules out the dataset-construction explanation set out in the pre-registration.
+- **Q3: yes, on PR-AUC.** HGB-C51AbTN is the best leakage-screened model so far: PR-AUC 0.723 (M10: 0.694), F1 0.657 (n.s. vs M10).
+
+**Exploratory (unadjusted).**
+
+- **Neighbour aggregates still matter with taint.** HGB-C51AbTN − HGB-C51AbT: PR-AUC +0.049, F1 +0.055 (10/10). Taint alone is below the M10 control (0.674 vs 0.694).
+- **Ranking quality (precision@k, labelled test set).** P@1000 is 0.690 for M11 against 0.652 for M10, 0.612 for RF-C51A and 0.790 for RF-165. P@100 is 1.00 for every screened HGB model.
+- **Against the leaky benchmark.** M11 is still 0.068 PR-AUC below RF-165 (0/10 seeds).
+- **Against the graph networks.** M11 is above HybridGCN-165, the M2 graph model that uses the look-ahead columns (+0.055 PR-AUC, 10/10).
+- **Late window:** the gain is entirely in the early window (ts 35–42: PR-AUC 0.848 vs 0.813). In ts 43–49, M11's PR-AUC (0.055) is slightly *below* the control's (0.065). The collapse after ts 43 remains, and taint does not fix it.
+- **Coverage** (label-free, `m11_verify_data`): directly tainted addresses are rare in the test period (input addresses: 0.07% of test transactions; in training, 10% of illicit vs 0.05% of licit transactions). Cluster-level taint is more common (in-cluster 1.8%, out-cluster 9.5% of test transactions). The test gain therefore rests mostly on cluster links, not on direct address reuse.
+
+**Interpretation.**
+
+- Of the 0.193 PR-AUC lost when the look-ahead columns are removed (RF-165 0.791 → RF-C51 0.598), M9 recovered 0.051, M10 0.096 and M11 0.125, about two thirds. Every step uses only information available at the transaction's own time.
+- The shuffled control shows that the M11 gain is a forensic signal: proximity, through shared addresses and clusters, to earlier known-illicit activity. It is not an artefact of which transactions Elliptic chose to label.
+- The validation-to-test gap persisted (+0.10 on validation vs +0.03 on test), consistent with taint decaying as the gap to the last known label grows. Rolling retraining with a label delay (M12) is the natural test of that decay. This is an interpretation, not a tested mechanism.
+
+**Disclosures.**
+
+- **Code change after the pre-registration:** the lock's sampler check now allows a relative float tolerance of 1e-12. Trial 5's log-uniform learning rate differed by 1 ulp between Kaggle (Linux) and laptop (Windows) `np.exp`, identically in all three tuning lanes. Non-float fields stay exact (unit-tested). No feature, model, selection rule or threshold changed (commit `dd2f77c`).
+- **Leakage gate:** one seed above the limit, as stated above.
+- **Test period:** previously viewed in M1–M10, so M11 is confirmatory on a viewed period, not a fresh holdout.
+- **Label lag:** training rows see labels one timestep old; test rows see labels 1–15 timesteps old, by design.
+
 ## 10. Discussion
 
 ### What the evidence supports (M1 and M2 agree)
@@ -825,6 +923,8 @@ M10 asks whether a tabular learner can use the transaction graph better than the
 11. **Re-tuning does not rescue the structural features, and richer forensic motifs (M8) add nothing.** Under an equal tuning budget, no feature set helps RF, HybridGCN or MLP; for MLP the extra features significantly hurt (MLP-112 − MLP-93 PR-AUC −0.151, Holm p = 0.018, 0/10 seeds).
 12. **Rolling-origin selection (M6) makes HybridGCN much stronger but still not better than RF.** M6_Graph reaches PR-AUC 0.782 (M2 HybridGCN: 0.668) yet stays significantly below RF-165, and its graph propagation adds nothing significant over the same model without it.
 13. **The only model that beats RF-165 under a pre-registered test is a label-derived stacking model (M7 T2G), on PR-AUC only (+0.014, 10/10 seeds, CI above 0).** Its controls place the gain in the cross-fitted gradient-boosted tree score: the tree alone beats RF, and removing or rewiring the graph changes nothing detectable. It is a stacking extension, not a 165-feature benchmark result, and it was tested on a previously viewed test period.
+
+14. **On leakage-screened inputs, causal address taint gives the best model (M11).** HGB on C51 + 5 address flags + 10 taint columns + neighbour aggregates reaches test PR-AUC 0.723, against 0.694 for M10 (+0.029, 10/10 seeds, Holm p = 0.006, CI above 0). The gain disappears when the taint is built from labels shuffled within each timestep, so it comes from links to known-illicit activity, not from label presence. M9–M11 together recover about two thirds of the 0.19 PR-AUC lost when the look-ahead columns are removed. RF-165 on the leaky columns stays 0.07 higher, and the ts 43 collapse remains.
 
 Plausible reasons why the graph adds little, both hypotheses not tested here:
 
@@ -905,3 +1005,9 @@ It is not a new state-of-the-art detector. M5 shows that this conclusion survive
 | T2G beats its own gradient-boosted tree | ❌ (PR-AUC CI includes 0; F1 worse) |
 | The graph contributes to T2G | ❌ (T2G − NoGraph not significant; rewired edges equal real ones) |
 | "A GNN beats the random forest on Elliptic" | ❌ (the T2G gain is attributable to its tree score) |
+| Removing the look-ahead columns (Šafář et al.) costs RF 0.19 test PR-AUC | ✅ (M9: RF-165 0.791 → RF-C51 0.598, Holm p = 0.010) |
+| Causal address taint improves the best leakage-screened model (PR-AUC) | ✅ (M11: +0.029, Holm p = 0.006, CI [+0.008, +0.058]; label-derived stacking-type extension, gate passed) |
+| Causal address taint improves F1 | ❌ (M11: +0.018, CI includes 0) |
+| The taint gain comes from label identity, not label presence | ✅ (M11 Q2: vs shuffled-taint control +0.029 PR-AUC, +0.056 F1, both CIs above 0) |
+| Leakage-screened models match the published-feature benchmark | ❌ (best screened 0.723 vs RF-165 0.791) |
+| Address taint fixes the ts 43 collapse | ❌ (M11 late-window PR-AUC 0.055 vs control 0.065) |

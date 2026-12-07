@@ -115,4 +115,6 @@ Source: `docs/research/M1_INDEPENDENT_VERIFICATION_REPORT.md` (audit of commit `
   - **Removing the flagged columns (165 → C51):** RF loses 0.194 test PR-AUC and HybridGCN loses 0.397 (both 0/10 seeds, Holm p = 0.010).
   - **Adding 16 causal address features (C51 + A):** RF recovers +0.051 and reaches 0.649, still 0.142 below RF-165.
   - See `docs/research/MODE_A_RESULTS_DRAFT.md` section 9f.
+  - **M10 (2026-11-24):** HGB on C51 + 5 address flags + within-timestep neighbour aggregates reaches 0.694 (section 9g).
+  - **M11 (2026-12-08):** adding causal address taint (labels of timesteps ≤ min(t − 1, H) only) reaches 0.723, about two thirds of the lost PR-AUC recovered with causal inputs; still 0.068 below RF-165 (section 9h).
 
