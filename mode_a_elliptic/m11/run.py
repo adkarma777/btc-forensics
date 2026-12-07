@@ -299,11 +299,30 @@ def cmd_tune(args):
     return out
 
 
+SAMPLER_FLOAT_RTOL = 1e-12
+
+
+def same_hyperparameters(got: Dict[str, Any], want: Dict[str, Any]) -> bool:
+    """Exact match, except that floats may differ by SAMPLER_FLOAT_RTOL: the log-uniform draws go through np.exp,
+    whose last bit differs between the Kaggle (Linux) and laptop (Windows) maths libraries (observed: 1 ulp)."""
+    if set(got) != set(want):
+        return False
+    for k, w in want.items():
+        g = got[k]
+        if isinstance(w, float) and isinstance(g, float):
+            if abs(g - w) > SAMPLER_FLOAT_RTOL * abs(w):
+                return False
+        elif g != w or type(g) is not type(w):
+            return False
+    return True
+
+
 def cmd_lock(args):
     pre, sha = load_prereg(args.prereg)
     tn = pre["tuning"]
     n_trials = args.n_trials or int(tn["n_trials"])
     sel = {"preregistration_sha256": sha, "tune_dir": args.tune.replace(os.sep, "/"),
+           "sampler_float_rtol": SAMPLER_FLOAT_RTOL,
            "selection_metric": "mean over tuning seeds of mean validation PR-AUC over the windows " +
                                ", ".join(w["name"] for w in tn["windows"]), "tie_break": "lower trial index",
            "configs": {}, "trials_sha256": {}, "test_overrides_used": bool(args.n_trials)}
@@ -324,7 +343,7 @@ def cmd_lock(args):
             raise SystemExit(f"{cfg}: duplicate trial rows")
         expect = sample_trials(pre["search_space"][spec["kind"]], n_trials, int(tn["sampler_seed"]))
         for r in rows:
-            if r["hyperparameters"] != expect[int(r["trial"])]:
+            if not same_hyperparameters(r["hyperparameters"], expect[int(r["trial"])]):
                 raise SystemExit(f"{cfg} trial {r['trial']}: not from the pre-registered sampler")
         sel["configs"][cfg] = select(rows, cfg, n_trials, tn["seeds"])
         sel["trials_sha256"][cfg] = C._sha256(path)

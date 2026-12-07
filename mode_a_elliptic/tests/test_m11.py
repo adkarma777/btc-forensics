@@ -86,6 +86,19 @@ class TestPrereg(unittest.TestCase):
         self.assertEqual(a[0], pre["search_space"]["hgb"]["default"])
 
 
+class TestSamplerTolerance(unittest.TestCase):
+    """Lock check: floats may differ by 1 ulp across maths libraries; nothing else may differ."""
+
+    def test_tolerance(self):
+        w = {"learning_rate": 0.08788746650716664, "max_iter": 300, "max_depth": None, "class_weight": "balanced"}
+        self.assertTrue(R.same_hyperparameters(dict(w, learning_rate=0.08788746650716665), w))   # observed Kaggle vs laptop
+        self.assertFalse(R.same_hyperparameters(dict(w, learning_rate=0.0879), w))
+        self.assertFalse(R.same_hyperparameters(dict(w, max_iter=301), w))
+        self.assertFalse(R.same_hyperparameters(dict(w, max_depth=4), w))
+        self.assertFalse(R.same_hyperparameters(dict(w, class_weight=None), w))
+        self.assertFalse(R.same_hyperparameters({k: v for k, v in w.items() if k != "max_iter"}, w))
+
+
 class TestPrecisionAtK(unittest.TestCase):
 
     def test_hand(self):

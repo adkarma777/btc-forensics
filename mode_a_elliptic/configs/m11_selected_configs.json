@@ -1,0 +1,78 @@
+{
+  "preregistration_sha256": "1baa0f1868988b0adeccf97202bba0cbe96bf371cb9cd8f2ced3bfaed538a835",
+  "tune_dir": "outputs/mode_a/runs/m11_tune_20261207",
+  "sampler_float_rtol": 1e-12,
+  "selection_metric": "mean over tuning seeds of mean validation PR-AUC over the windows roll_23_26, roll_27_30, val_31_34",
+  "tie_break": "lower trial index",
+  "configs": {
+    "HGB-C51AbN-R": {
+      "trial": 15,
+      "hyperparameters": {
+        "learning_rate": 0.09192490502245364,
+        "max_iter": 600,
+        "max_leaf_nodes": 15,
+        "max_depth": 6,
+        "min_samples_leaf": 160,
+        "l2_regularization": 11.206362541632885,
+        "max_features": 0.3,
+        "class_weight": "balanced"
+      },
+      "selection_score": 0.8193532164350124,
+      "val_pr_auc_windows": {
+        "roll_23_26": 0.7295452053472967,
+        "roll_27_30": 0.8879236525629408,
+        "val_31_34": 0.8405907913947994
+      },
+      "default_selection_score": 0.8004660881820319,
+      "rank_of_default": 10
+    },
+    "HGB-C51AbT": {
+      "trial": 7,
+      "hyperparameters": {
+        "learning_rate": 0.06442557099965569,
+        "max_iter": 150,
+        "max_leaf_nodes": 31,
+        "max_depth": 8,
+        "min_samples_leaf": 160,
+        "l2_regularization": 0.1522925385227074,
+        "max_features": 1.0,
+        "class_weight": null
+      },
+      "selection_score": 0.898771504101494,
+      "val_pr_auc_windows": {
+        "roll_23_26": 0.7557465085212078,
+        "roll_27_30": 0.9637799564328804,
+        "val_31_34": 0.9767880473503937
+      },
+      "default_selection_score": 0.8898234686836259,
+      "rank_of_default": 11
+    },
+    "HGB-C51AbTN": {
+      "trial": 1,
+      "hyperparameters": {
+        "learning_rate": 0.033141764776896156,
+        "max_iter": 600,
+        "max_leaf_nodes": 15,
+        "max_depth": 8,
+        "min_samples_leaf": 20,
+        "l2_regularization": 0.11100939169339194,
+        "max_features": 0.7,
+        "class_weight": "balanced"
+      },
+      "selection_score": 0.9208760624939158,
+      "val_pr_auc_windows": {
+        "roll_23_26": 0.7984667827671491,
+        "roll_27_30": 0.9766825052623864,
+        "val_31_34": 0.9874788994522121
+      },
+      "default_selection_score": 0.9121337598160953,
+      "rank_of_default": 15
+    }
+  },
+  "trials_sha256": {
+    "HGB-C51AbN-R": "0c3c9df5cd78fe169fb1f0dc765cd043d55ff8be13125ad83314fad3ceaab2c3",
+    "HGB-C51AbT": "93dedc696147e81c9a5028204f47dfa0bc325ce93723f22f0333c548b1567fcf",
+    "HGB-C51AbTN": "b7f83f2edb4e3fce35b722ecac261a93eb433e19b8c9e5e29068c0935217d5c9"
+  },
+  "test_overrides_used": false
+}
