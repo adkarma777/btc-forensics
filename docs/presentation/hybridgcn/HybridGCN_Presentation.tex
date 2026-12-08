@@ -1,0 +1,432 @@
+\documentclass[aspectratio=169, 10pt]{beamer}
+
+% =============================================================================
+% Focused presentation: HybridGCN for Bitcoin transaction classification.
+% Theme block identical to ../BTxC_Forensix_Presentation.tex.
+% Figures: docs/generators/generate_hybridgcn_presentation_figures.py
+% Numbers: outputs/mode_a/runs/m2_stats_20261116/stats.md (M2),
+%          outputs/mode_a/runs/m5_stats_20261116/stats.md (M5).
+% Architecture: mode_a_elliptic/models.py::HybridGCN, shared/models.py::SparseGCNLayer,
+%               shared/graph_builder.py::build_sparse_normalized_laplacian.
+% =============================================================================
+
+% -----------------------------------------------------------------------------
+% Theme and Visual Setup
+% -----------------------------------------------------------------------------
+\usetheme{Madrid}
+\usecolortheme{beaver}
+\usefonttheme{professionalfonts}
+
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath, amsfonts, amssymb, bm}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+
+% Custom Academic Deep Blue
+\definecolor{CustomBlue}{RGB}{20, 60, 140}
+\definecolor{GoodGreen}{RGB}{15, 140, 100}
+\definecolor{BadRed}{RGB}{190, 40, 40}
+\definecolor{Muted}{RGB}{91, 101, 115}
+
+\setbeamercolor{structure}{fg=CustomBlue}
+\setbeamercolor{palette primary}{bg=CustomBlue, fg=white}
+\setbeamercolor{palette secondary}{bg=CustomBlue!85, fg=white}
+\setbeamercolor{palette tertiary}{bg=CustomBlue!70, fg=white}
+
+\setbeamercolor{frametitle}{bg=CustomBlue, fg=white}
+\setbeamercolor{title}{bg=CustomBlue, fg=white}
+\setbeamercolor{block title}{bg=CustomBlue, fg=white}
+\setbeamercolor{block body}{bg=CustomBlue!10, fg=black}
+\setbeamercolor{block title alerted}{bg=BadRed, fg=white}
+\setbeamercolor{block body alerted}{bg=BadRed!8, fg=black}
+\setbeamercolor{block title example}{bg=GoodGreen, fg=white}
+\setbeamercolor{block body example}{bg=GoodGreen!8, fg=black}
+
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{headline}{}
+\setbeamertemplate{footline}{}
+
+% full-width figure helper
+\newcommand{\fig}[2][0.80]{{\centering\includegraphics[width=\linewidth,height=#1\textheight,keepaspectratio]{#2}\par}}
+
+% -----------------------------------------------------------------------------
+% Consistent notation (used on every slide)
+% -----------------------------------------------------------------------------
+\newcommand{\Xmat}{\mathbf{X}}
+\newcommand{\Xl}{\mathbf{X}_{\mathrm{loc}}}
+\newcommand{\Xa}{\mathbf{X}_{\mathrm{agg}}}
+\newcommand{\Hl}{\mathbf{H}_{\mathrm{loc}}}
+\newcommand{\Ha}{\mathbf{H}_{\mathrm{agg}}}
+\newcommand{\Hf}{\mathbf{H}_{\mathrm{fus}}}
+\newcommand{\Amat}{\mathbf{A}}
+\newcommand{\At}{\tilde{\mathbf{A}}}
+\newcommand{\Ah}{\hat{\mathbf{A}}}
+\newcommand{\Dt}{\tilde{\mathbf{D}}}
+\newcommand{\Wmat}{\mathbf{W}}
+\newcommand{\bvec}{\mathbf{b}}
+\newcommand{\hvec}{\mathbf{h}}
+\newcommand{\LN}{\mathrm{LN}}
+\newcommand{\Drop}{\mathrm{Drop}}
+\newcommand{\cat}{\,\Vert\,}
+
+% -----------------------------------------------------------------------------
+% Presentation Metadata
+% -----------------------------------------------------------------------------
+\title[HybridGCN for Bitcoin Forensics]{Forensic Analysis of Bitcoin Transactions Using\\Hybrid Graph Convolutional Networks}
+
+\author[Anshul]{Anshul \\ \small MCL2025013}
+\institute[IIIT Allahabad]{
+    Department of Information Technology \\
+    Indian Institute of Information Technology, Allahabad \\
+    \vspace{0.2cm}
+    \small Supervised By: Dr. S. Venkatesan
+}
+\date[\today]{\today}
+
+\begin{document}
+
+% -----------------------------------------------------------------------------
+% 1. Title
+% -----------------------------------------------------------------------------
+\begin{frame}[plain]
+    \centering
+    \vspace{0.25cm}
+    \begin{beamercolorbox}[sep=7pt,center,rounded=true,shadow=true]{title}
+        {\usebeamerfont{title}\bfseries\inserttitle}\par
+    \end{beamercolorbox}
+    \vspace{0.6cm}
+    {\usebeamerfont{author}\insertauthor}\par
+    \vspace{0.4cm}
+    {\usebeamerfont{institute}\insertinstitute}\par
+    \vspace{0.4cm}
+    {\usebeamerfont{date}\insertdate}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 2. Introduction and problem
+% -----------------------------------------------------------------------------
+\begin{frame}{Introduction: Bitcoin Transactions Form a Graph}
+\begin{columns}[T]
+\column{0.50\textwidth}
+\fig[0.72]{f01_transaction_graph.png}
+\column{0.48\textwidth}
+\small
+\begin{itemize}
+    \item Every Bitcoin payment is public, but the people behind it are not (\textbf{pseudonymous}).
+    \item A transaction spends the outputs of earlier ones, so transactions are linked: \textbf{node = transaction}, \textbf{edge = flow of bitcoin}.
+    \item Relationships matter: money from ransomware, scams or dark markets moves \emph{through} chains of related transactions.
+\end{itemize}
+\vspace{0.1cm}
+\begin{alertblock}{The challenge}
+\footnotesize Illicit transactions are rare (9.8\% of labelled ones), most transactions have no label, and patterns change over time.
+\end{alertblock}
+\begin{block}{Idea}
+\footnotesize Learn from \textbf{each transaction's features and its neighbours} at the same time: graph-based learning.
+\end{block}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 3. GNN and GCN
+% -----------------------------------------------------------------------------
+\begin{frame}{Understanding GNNs and GCNs}
+\begin{columns}[T]
+\column{0.46\textwidth}
+\fig[0.66]{f02_message_passing.png}
+\column{0.52\textwidth}
+\small
+\textbf{Graph Neural Network (GNN)}
+\begin{itemize}
+    \item Graph $=$ nodes (transactions) $+$ edges (links).
+    \item Each node $i$ has a \textbf{feature vector} $\hvec_i$ (here: 165 numbers).
+    \item \textbf{Message passing}: every node collects its neighbours' vectors and updates its own.
+\end{itemize}
+\textbf{Graph Convolutional Network (GCN)}
+\begin{itemize}
+    \item One layer $=$ a \textbf{normalised weighted average} over the node and its neighbours, then a learned linear map $\Wmat$.
+    \item Two layers $\Rightarrow$ information from 2 hops away.
+\end{itemize}
+\begin{alertblock}{Limitation of neighbour averaging}
+\footnotesize The node's own vector is only one term in the average: a single unusual transaction surrounded by normal ones is \textbf{smoothed towards its neighbours}.
+\end{alertblock}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 4. Motivation
+% -----------------------------------------------------------------------------
+\begin{frame}{Motivation Behind HybridGCN}
+\fig[0.40]{f03_dilution.png}
+\vspace{-0.1cm}
+\begin{columns}[T]
+\column{0.49\textwidth}
+\small
+\textbf{Problem with a plain GCN}
+\begin{itemize}
+    \item A plain GCN (our baseline \textbf{SparseGCN}) applies $\Ah\Xmat\Wmat$ to the \textbf{input} features as its very first step.
+    \item The transaction's own evidence is mixed with its neighbours' before the model has learned anything about it.
+\end{itemize}
+\column{0.49\textwidth}
+\begin{block}{Design idea of HybridGCN}
+\footnotesize
+\begin{enumerate}
+    \item \textbf{Encode first}: learn a representation of each transaction from its own features.
+    \item Keep the two Elliptic feature groups (93 local, 72 aggregated) in \textbf{separate encoders}.
+    \item \textbf{Then propagate} over the graph, with \textbf{residual connections} that carry the node's own representation forward.
+\end{enumerate}
+\end{block}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 5. Architecture
+% -----------------------------------------------------------------------------
+\begin{frame}{HybridGCN Architecture (as implemented)}
+\fig[0.62]{f04_hybridgcn_architecture.png}
+\vspace{-0.05cm}
+\footnotesize
+\begin{columns}[T]
+\column{0.32\textwidth}
+\textbf{Two encoders}\\
+Local (93 features) and aggregated (72 features), each Linear\,$\to d$, LayerNorm, ReLU, Dropout.
+\column{0.32\textwidth}
+\textbf{Fusion \& residual}\\
+Concatenate ($2d$) $\to$ Linear $\to d$; add $\Hl$ back. Then two GCN layers; layer 1 has a skip connection.
+\column{0.32\textwidth}
+\textbf{Head \& size}\\
+Linear $d\to2$ (licit / illicit). Tuned $d=32$: \textbf{9,922 parameters} (SparseGCN: 10,882).
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 6. Forward pass step by step
+% -----------------------------------------------------------------------------
+\begin{frame}{Internal Working: The Forward Pass, Step by Step}
+\footnotesize
+Shorthand: $\phi(\mathbf{Z}) = \Drop\big(\mathrm{ReLU}(\LN(\mathbf{Z}))\big)$, applied row by row (one row $=$ one transaction).
+\vspace{0.1cm}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{@{}c l X@{}}
+\toprule
+& \textbf{Operation} & \textbf{In simple words} \\
+\midrule
+1 & $\Xmat \in \mathbb{R}^{N\times165}$ & 165 standardised features per transaction (scaler fitted on training nodes only). \\
+2 & $\Xmat = [\,\Xl \cat \Xa\,]$, \ $93 + 72$ & Split into the transaction's own (local) and neighbourhood-summary (aggregated) features. \\
+3 & \begin{tabular}[t]{@{}l@{}}$\Hl = \phi(\Xl\Wmat_{\mathrm{loc}} + \bvec_{\mathrm{loc}})$\\ $\Ha = \phi(\Xa\Wmat_{\mathrm{agg}} + \bvec_{\mathrm{agg}})$\end{tabular} & Each group gets its own encoder; no information moves between transactions yet. \\
+4 & $\Hf = \phi([\Hl \cat \Ha]\Wmat_f + \bvec_f) + \Hl$ & Fuse both views; the residual $+\Hl$ keeps the local view intact. \\
+5 & $\mathbf{H}_1 = \phi(\Ah\Hf\Wmat_1 + \bvec_1) + \Hf$ & First graph convolution: mix with 1-hop neighbours, plus a skip connection. \\
+6 & $\mathbf{H}_2 = \phi(\Ah\mathbf{H}_1\Wmat_2 + \bvec_2)$ & Second graph convolution: information now reaches 2 hops. \\
+7 & $\mathbf{Z} = \mathbf{H}_2\Wmat_o + \bvec_o \in \mathbb{R}^{N\times 2}$ & Classification head: two scores per transaction. \\
+8 & \begin{tabular}[t]{@{}l@{}}$p_i = \mathrm{softmax}(\mathbf{z}_i)_{\text{illicit}}$\\ $\hat{y}_i = \mathbf{1}[\,p_i \ge T^*\,]$\end{tabular} & Probability of illicit; flagged if above threshold $T^*$ chosen on validation. \\
+\bottomrule
+\end{tabularx}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 7. Message passing maths
+% -----------------------------------------------------------------------------
+\begin{frame}{Message Passing: The Mathematics}
+\begin{columns}[T]
+\column{0.53\textwidth}
+\small
+\textbf{Building the graph operator $\Ah$}
+\begin{itemize}
+    \item \textbf{Adjacency} $\Amat$: $A_{ij}=1$ if transactions $i$ and $j$ are linked. Edges are used in both directions (undirected), duplicates removed.
+    \item \textbf{Self-loops} $\At = \Amat + \mathbf{I}$: each node also keeps its own message.
+    \item \textbf{Degree} $\tilde{d}_i = \sum_j \tilde{A}_{ij}$ (number of neighbours $+1$).
+    \item \textbf{Normalisation} $\Ah = \Dt^{-1/2}\,\At\,\Dt^{-1/2}$: busy nodes do not dominate.
+\end{itemize}
+\begin{block}{Neighbour aggregation (one GCN layer)}
+\vspace{-0.2cm}
+\[
+\big(\Ah\mathbf{H}\Wmat\big)_i = \sum_{j \in \mathcal{N}(i)\cup\{i\}} \frac{1}{\sqrt{\tilde{d}_i\,\tilde{d}_j}}\;\hvec_j\Wmat
+\]
+\vspace{-0.35cm}
+\end{block}
+{\footnotesize Self-weight is $1/\tilde{d}_i$, e.g.\ $1/5$ for a node with 4 neighbours (slide 4).}
+\column{0.45\textwidth}
+\small
+\textbf{Operations after each linear / GCN step}
+\begin{itemize}
+    \item \textbf{ReLU}: $\max(0, z)$, keeps positive evidence.
+    \item \textbf{LayerNorm}: $\LN(\hvec) = \bm{\gamma}\odot\frac{\hvec-\mu_{\hvec}}{\sqrt{\sigma_{\hvec}^2+\epsilon}}+\bm{\beta}$, statistics of \emph{one} node only. BatchNorm would mix statistics across nodes and time periods, so it is not used.
+    \item \textbf{Dropout}: zeroes each unit with probability $q$ (tuned $q=0.3$) during training only.
+    \item \textbf{Residuals}: $\Hf = \ldots + \Hl$ and $\mathbf{H}_1 = \ldots + \Hf$ pass earlier representations forward unchanged.
+\end{itemize}
+{\footnotesize Graph per period: training uses edges of ts $\le 30$, validation $\le 34$, test $\le 49$.}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 8. Dataset and training
+% -----------------------------------------------------------------------------
+\begin{frame}{Dataset and Training Process}
+\fig[0.33]{f05_temporal_split.png}
+\vspace{-0.15cm}
+\begin{columns}[T]
+\column{0.32\textwidth}
+\footnotesize
+\textbf{Elliptic dataset}
+\begin{itemize}
+    \item 203,769 transactions, 234,355 edges
+    \item 49 timesteps
+    \item 165 features $=$ 93 local $+$ 72 aggregated
+    \item Labels: 4,545 illicit, 42,019 licit, 157,205 unknown
+    \item \textbf{Unknown nodes excluded} from loss and evaluation
+\end{itemize}
+\column{0.33\textwidth}
+\footnotesize
+\textbf{Training}
+\begin{itemize}
+    \item Full-batch, Adam ($\eta = 0.029$, weight decay $6\times10^{-5}$)
+    \item Focal loss on labelled training nodes:\\ $\mathrm{FL} = -\alpha_t (1-p_t)^{\gamma}\log p_t$
+    \item Tuning chose $\alpha=0.5,\ \gamma=0$, so it reduces to (scaled) \textbf{cross-entropy}
+    \item Max 100 epochs; early stopping on validation F1 (patience 10)
+\end{itemize}
+\column{0.33\textwidth}
+\footnotesize
+\textbf{Selection \& evaluation}
+\begin{itemize}
+    \item 20 random-search trials, chosen by \textbf{validation} PR-AUC
+    \item Threshold $T^*$: maximises F1 on validation, then frozen
+    \item Test: ts 35--49, 16,670 labelled (1,083 illicit)
+    \item Metrics: PR-AUC, F1 (illicit class); 10 seeds
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 9. Main results
+% -----------------------------------------------------------------------------
+\begin{frame}{Main Result: HybridGCN vs a Plain GCN}
+\begin{columns}[T]
+\column{0.56\textwidth}
+\fig[0.62]{f06_main_results.png}
+\column{0.42\textwidth}
+\centering
+\small
+\begin{tabular}{lcc}
+\toprule
+\textbf{Model} & \textbf{PR-AUC} & \textbf{F1} \\
+\midrule
+SparseGCN (plain GCN) & 0.476 & 0.505 \\
+\textbf{HybridGCN} & \textbf{0.668} & \textbf{0.665} \\
+DirectedHybridGCN & 0.683 & 0.671 \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.05cm}
+{\scriptsize Test ts 35--49, mean of 10 seeds.}
+
+\vspace{0.2cm}
+\begin{exampleblock}{HybridGCN $-$ SparseGCN (PR-AUC)}
+\small
+\textbf{+0.19}, better on \textbf{10/10 seeds}\\
+Holm-adjusted $p = 0.008$\\
+95\% CI $[+0.10,\ +0.29]$\\
+\textbf{9,922} vs 10,882 parameters
+\end{exampleblock}
+{\scriptsize F1 gain: +0.16, 10/10 seeds, Holm $p=0.008$.}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 10. Understanding the results
+% -----------------------------------------------------------------------------
+\begin{frame}{Understanding the Results}
+\begin{columns}[T]
+\column{0.36\textwidth}
+\fig[0.66]{f07_paired_seeds.png}
+\column{0.62\textwidth}
+\small
+\begin{itemize}
+    \item \textbf{Why better than plain GCN}: SparseGCN averages the input features at once; HybridGCN first encodes each transaction (per feature group), then propagates, and its residuals carry the node's own view through. M2 did not ablate single components, so the gain belongs to the \textbf{design as a whole}.
+    \item \textbf{Not extra capacity}: HybridGCN has \emph{fewer} parameters.
+    \item \textbf{What the statistics establish}: a paired test over 10 seeds (exact Wilcoxon, Holm-adjusted over 4 planned comparisons). $p=0.002$ is the smallest value possible with 10 seeds; the bootstrap CI excludes 0.
+    \item \textbf{Why PR-AUC}: only 6.5\% of test labels are illicit. ROC-AUC hardly separates the two models (0.873 vs 0.880); PR-AUC focuses on finding the rare class (0.476 vs 0.668).
+\end{itemize}
+\begin{alertblock}{Honest position}
+\footnotesize HybridGCN is the strongest \emph{undirected graph model}, but not the best detector: Random Forest (0.791) and an MLP on local features (0.737) score higher (HybridGCN $-$ RF $=-0.12$, Holm $p=0.008$). Edge direction adds no significant gain ($p=0.49$).
+\end{alertblock}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 11. Advanced HybridGCN (M5)
+% -----------------------------------------------------------------------------
+\begin{frame}{Advanced HybridGCN (M5): Ablation Study}
+\fig[0.38]{f08_m5_results.png}
+\vspace{-0.1cm}
+\begin{columns}[T]
+\column{0.50\textwidth}
+\footnotesize
+\textbf{Variants} (same protocol; new recipe: up to 200 epochs, early stop on validation PR-AUC, re-tuned)
+\begin{itemize}
+    \item \textbf{V0}: the same HybridGCN, re-tuned ($d=64$)
+    \item \textbf{V1}: dual encoder $+$ head, \textbf{no message passing}
+    \item \textbf{V5}: V0 $+$ learned mix of 0-, 1-, 2-hop views
+    \item \textbf{V7}: V0 $+$ adaptive propagation $+$ multi-scale $+$ multi-aggregator $+$ 2-layer head (chosen on validation)
+\end{itemize}
+\column{0.48\textwidth}
+\footnotesize
+\textbf{What M5 shows}
+\begin{itemize}
+    \item Removing the graph \textbf{hurts}: V1 $<$ V0 on 9/10 seeds (exploratory).
+    \item The combined \textbf{V7 does not beat Random Forest}: $-0.096$ PR-AUC, 0/10 seeds, Holm $p=0.006$.
+    \item V7 is not better than V0 ($p=0.23$).
+    \item V5 is the best single variant (exploratory), \emph{not} the final model.
+\end{itemize}
+{\scriptsize M2 and M5 are separate runs; V0 vs M2 HybridGCN is not a planned comparison.}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 12. Conclusion
+% -----------------------------------------------------------------------------
+\begin{frame}{Conclusion}
+\begin{columns}[T]
+\column{0.50\textwidth}
+\begin{exampleblock}{Summary}
+\small
+\begin{itemize}
+    \item \textbf{Problem}: classify Bitcoin transactions as licit or illicit using features and transaction links.
+    \item \textbf{HybridGCN}: dual encoder (93 local / 72 aggregated) $\to$ fusion with residual $\to$ two GCN layers $\to$ classifier.
+    \item \textbf{Contribution}: encode each transaction before propagating, so its own evidence is not averaged away.
+    \item \textbf{Measured}: +0.19 PR-AUC over a plain GCN, 10/10 seeds, Holm $p=0.008$, with fewer parameters.
+\end{itemize}
+\end{exampleblock}
+\column{0.48\textwidth}
+\begin{alertblock}{Limitation}
+\small
+\begin{itemize}
+    \item Random Forest is still better on Elliptic; architecture upgrades (M5) did not close the gap.
+    \item One dataset and one temporal split; detection collapses for all models from ts 43.
+\end{itemize}
+\end{alertblock}
+\begin{block}{Future direction}
+\small
+\begin{itemize}
+    \item Longer / rolling validation windows
+    \item Drift detection and retraining
+    \item Temporal GNNs; datasets with richer graph information
+\end{itemize}
+\end{block}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 13. Thank you
+% -----------------------------------------------------------------------------
+\begin{frame}[plain]
+\centering
+\vspace{2cm}
+\begin{beamercolorbox}[sep=10pt,center,rounded=true,shadow=true]{title}
+    {\Large\bfseries Thank You}\par
+    \vspace{0.2cm}
+    {\large Questions?}
+\end{beamercolorbox}
+\end{frame}
+
+\end{document}

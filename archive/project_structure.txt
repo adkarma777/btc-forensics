@@ -7,7 +7,7 @@
 ./TangleForensix_Documentation.md
 ./TangleForensix_Documentation.pdf
 ./btc_presentation.csv
-./btc_transactions.csv
+./btc_transactions.csv 
 ./btc_transactions_1000.csv
 ./check_elliptic.py
 ./configs/default.yaml

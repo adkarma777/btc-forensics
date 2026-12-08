@@ -177,3 +177,4 @@ $$\hat{C}_i = \mathbb{I}(\hat{y}_i \ge T^*) \quad \forall i \in V_{\text{test}}$
 
 No test labels are ever accessed or observed during threshold selection.
 
+/
