@@ -407,7 +407,53 @@ def build_pdf(filename: str = "Hybrid_Graph_ML_Bitcoin_Forensics_Master_Guide.pd
         "<b>Q3: How do you prevent data leakage during model evaluation?</b><br/>"
         "<i>Answer:</i> Random k-fold cross-validation causes severe lookahead bias because the model learns from future transactions to predict past ones. We enforce a strict chronological temporal split ($t \\le 34$ for training, $t \\ge 35$ for testing), exactly following Weber et al. (2019)."
     )
-    story.append(Paragraph(q3, style_body))
+    story.append(Spacer(1, 10))
+    story.append(PageBreak())
+
+    # ── SECTION 8: HOW THE DATA IS TRAINED & HOW IT FINDS SUSPICIOUS TRANSACTIONS ──
+    story.append(Paragraph("8. Deep Dive: GNN Training Pipeline & Detection Mechanics", style_h1))
+    story.append(Paragraph("<b>Part 1: How the Data is Trained</b>", style_h2))
+    story.append(Paragraph(
+        "Training a Graph Neural Network (GNN) on Bitcoin transactions differs fundamentally from standard models. The model learns not just from numbers, but from how money flows across the Directed Acyclic Graph (DAG) between wallets.",
+        style_body
+    ))
+
+    story.append(Paragraph("• <b>Step A (Nodes & Directed Edges):</b> Node Feature Matrix X combines local traits (amount, fee ratio, input/output counts) with forensic traits (change address detection, sweep flags, entity cluster size). A directed edge exists if transaction A spent money that became the input to transaction B.", style_bullet))
+    story.append(Paragraph("• <b>Step B (Graph Message Passing):</b> Standard ML models treat transactions as isolated rows. The GCN propagates relational context via Graph Convolutional Layers: <font name='Courier' color='#805AD5'>H^(l+1) = ReLU( Â * H^(l) * W^(l) )</font>. Layer 1 aggregates 1-hop direct neighbors, while Layer 2 aggregates 2-hop neighbor context (peeling chains, mixer paths). If a transaction is 2 hops away from known darknet or ransomware wallets, risk flows into its representation.", style_bullet))
+    story.append(Paragraph("• <b>Step C (Focal Loss for Extreme Imbalance):</b> Illicit transactions represent &lt;10% of data. Standard cross-entropy leads to trivial licit-only prediction. We use Focal Loss: <font name='Courier' color='#805AD5'>FL(pt) = -alpha * (1 - pt)^gamma * log(pt)</font>. This down-weights easy licit examples and focuses huge gradients on rare illicit mistakes.", style_bullet))
+    story.append(Paragraph("• <b>Step D (Strict Chronological Splitting):</b> Timesteps 1–30 for training, 31–34 for threshold validation, and 35–49 strictly for future test evaluation. Zero lookahead data leakage.", style_bullet))
+
+    story.append(Spacer(1, 8))
+    story.append(Paragraph("<b>Part 2: How It Finds Out Suspicious Transactions</b>", style_h2))
+    story.append(Paragraph(
+        "Detection operates through calibrated probability estimation, optimal thresholding, and forensic pattern recognition:",
+        style_body
+    ))
+    story.append(Paragraph("1. <b>Mathematical Probability Output:</b> The network outputs raw logits, converted via Softmax into calibrated illicit probability: <font name='Courier' color='#805AD5'>P(Illicit) = exp(logit_illicit) / (exp(logit_licit) + exp(logit_illicit))</font>.", style_bullet))
+    story.append(Paragraph("2. <b>Calibrated Decision Threshold (tau):</b> Instead of a naive 0.50 cutoff, the optimal threshold tau (e.g. tau = 0.42) is calibrated on validation data to maximize Minority F1 score. Transactions with P(Illicit) &ge; tau are flagged for audit.", style_bullet))
+
+    story.append(Spacer(1, 6))
+
+    patterns_table_data = [
+        [Paragraph("Suspicious Pattern", style_table_head), Paragraph("Blockchain Signature", style_table_head), Paragraph("Detection & AML Significance", style_table_head)],
+        [Paragraph("<b>Peeling Chain</b>", style_table_cell), Paragraph("Iterative 1-in/2-out sequence peeling small amounts, passing bulk as change.", style_table_cell), Paragraph("Slow extraction of stolen funds without triggering large-transfer AML alerts.", style_table_cell)],
+        [Paragraph("<b>Wallet Sweep</b>", style_table_cell), Paragraph("5 to 50 input addresses consolidating into a single output address.", style_table_cell), Paragraph("Consolidation of drained/compromised wallets into a single stash for liquidation.", style_table_cell)],
+        [Paragraph("<b>Wash Trading</b>", style_table_cell), Paragraph("Multi-hop fund flows where all outputs belong to sender's DSU cluster.", style_table_cell), Paragraph("Fabricates artificial volume or confuses blockchain tracing entities.", style_table_cell)],
+        [Paragraph("<b>Dusting Attack</b>", style_table_cell), Paragraph("Micro-satoshis (&lt;1000 sats) sprayed across hundreds of wallets.", style_table_cell), Paragraph("Deanonymizes victim wallet clusters upon subsequent co-spending.", style_table_cell)],
+        [Paragraph("<b>Contaminated Neighborhood</b>", style_table_cell), Paragraph("High in-degree fund flows from clusters connected to known illicit nodes.", style_table_cell), Paragraph("GNN 2-hop message passing accumulates contextual laundering risk.", style_table_cell)],
+    ]
+    t_patterns = Table(patterns_table_data, colWidths=[110, 190, 190])
+    t_patterns.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), c_primary),
+        ("GRID", (0, 0), (-1, -1), 0.5, c_border),
+        ("PADDING", (0, 0), (-1, -1), 4),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, c_bg_light]),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+    ]))
+    story.append(t_patterns)
+
+    story.append(Spacer(1, 8))
+    story.append(Paragraph("<b>Practical Inspection:</b> Investigators inspect raw calibrated scores in <font name='Courier'>output/elliptic_gnn_predictions.json</font> and visually explore red/orange alert nodes with explicit tags (sweep, dust_attack, large_value_examiner) in the interactive D3.js dashboard (<font name='Courier'>output/btc_1000_btxc_forensix.html</font>).", style_callout))
 
     # Build PDF
     doc.build(story, canvasmaker=NumberedCanvas)

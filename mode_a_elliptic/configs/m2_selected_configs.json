@@ -1,0 +1,224 @@
+{
+  "preregistration_sha256": "8feb8bee36862ab8991a2f7833f70214567080bc308514faa482eb77861d583e",
+  "tune_run_id": "m2_tune_20261115",
+  "selection_metric": "val_pr_auc",
+  "tie_break": [
+    "fewer_params",
+    "lower_trial_index"
+  ],
+  "configs": {
+    "LR-93": {
+      "trial": 16,
+      "hyperparameters": {
+        "C": 63.236229548669456
+      },
+      "mean_val_pr_auc": 0.8595366742740306,
+      "val_pr_auc_per_seed": {
+        "1001": 0.8595366742740306,
+        "1002": 0.8595366742740306
+      },
+      "mean_val_f1": 0.8761149653121902,
+      "n_params": 94,
+      "mean_best_epoch": null,
+      "m1_default_mean_val_pr_auc": 0.7416232876845098,
+      "n_trials_evaluated": 20,
+      "rank_of_m1_default": 6
+    },
+    "LR-165": {
+      "trial": 17,
+      "hyperparameters": {
+        "C": 70.06016604632705
+      },
+      "mean_val_pr_auc": 0.8311047918769031,
+      "val_pr_auc_per_seed": {
+        "1001": 0.8311047918769031,
+        "1002": 0.8311047918769031
+      },
+      "mean_val_f1": 0.863849765258216,
+      "n_params": 166,
+      "mean_best_epoch": null,
+      "m1_default_mean_val_pr_auc": 0.6697369542200375,
+      "n_trials_evaluated": 20,
+      "rank_of_m1_default": 6
+    },
+    "RF-93": {
+      "trial": 1,
+      "hyperparameters": {
+        "max_depth": 30,
+        "max_features": "sqrt",
+        "min_samples_leaf": 1,
+        "n_estimators": 500
+      },
+      "mean_val_pr_auc": 0.9923438005678165,
+      "val_pr_auc_per_seed": {
+        "1001": 0.9927307498768617,
+        "1002": 0.9919568512587712
+      },
+      "mean_val_f1": 0.9655862751068153,
+      "n_params": 391606,
+      "mean_best_epoch": null,
+      "m1_default_mean_val_pr_auc": 0.9915252492485236,
+      "n_trials_evaluated": 20,
+      "rank_of_m1_default": 15
+    },
+    "RF-165": {
+      "trial": 9,
+      "hyperparameters": {
+        "max_depth": 30,
+        "max_features": "sqrt",
+        "min_samples_leaf": 1,
+        "n_estimators": 300
+      },
+      "mean_val_pr_auc": 0.9928309363509837,
+      "val_pr_auc_per_seed": {
+        "1001": 0.9921273174496273,
+        "1002": 0.9935345552523402
+      },
+      "mean_val_f1": 0.9758737054419921,
+      "n_params": 206956,
+      "mean_best_epoch": null,
+      "m1_default_mean_val_pr_auc": 0.9917170927657775,
+      "n_trials_evaluated": 20,
+      "rank_of_m1_default": 4
+    },
+    "MLP-93": {
+      "trial": 16,
+      "hyperparameters": {
+        "dropout": 0.5,
+        "focal_alpha": 0.75,
+        "focal_gamma": 0.0,
+        "hidden_dim": 128,
+        "lr": 0.0036027567953820336,
+        "patience": 15,
+        "weight_decay": 9.002932981699288e-05
+      },
+      "mean_val_pr_auc": 0.9623248780220812,
+      "val_pr_auc_per_seed": {
+        "1001": 0.9650078244794777,
+        "1002": 0.9596419315646846
+      },
+      "mean_val_f1": 0.9229237281597342,
+      "n_params": 20802,
+      "mean_best_epoch": 100.0,
+      "m1_default_mean_val_pr_auc": 0.9622092287933735,
+      "n_trials_evaluated": 20,
+      "rank_of_m1_default": 2
+    },
+    "MLP-165": {
+      "trial": 1,
+      "hyperparameters": {
+        "dropout": 0.2,
+        "focal_alpha": 0.75,
+        "focal_gamma": 0.0,
+        "hidden_dim": 32,
+        "lr": 0.007360406443577418,
+        "patience": 25,
+        "weight_decay": 0.00012370430570513875
+      },
+      "mean_val_pr_auc": 0.9406719686362914,
+      "val_pr_auc_per_seed": {
+        "1001": 0.9466393201998121,
+        "1002": 0.9347046170727706
+      },
+      "mean_val_f1": 0.8985131254725445,
+      "n_params": 5970,
+      "mean_best_epoch": 91.5,
+      "m1_default_mean_val_pr_auc": 0.9056874858031814,
+      "n_trials_evaluated": 20,
+      "rank_of_m1_default": 9
+    },
+    "SparseGCN-93": {
+      "trial": 12,
+      "hyperparameters": {
+        "dropout": 0.0,
+        "focal_alpha": 0.75,
+        "focal_gamma": 0.0,
+        "hidden_dim": 64,
+        "lr": 0.013354632511341998,
+        "patience": 15,
+        "weight_decay": 0.00044048098490445783
+      },
+      "mean_val_pr_auc": 0.8747061573502206,
+      "val_pr_auc_per_seed": {
+        "1001": 0.8625998083952251,
+        "1002": 0.886812506305216
+      },
+      "mean_val_f1": 0.8291486097794822,
+      "n_params": 6274,
+      "mean_best_epoch": 94.5,
+      "m1_default_mean_val_pr_auc": 0.7953810329954275,
+      "n_trials_evaluated": 20,
+      "rank_of_m1_default": 11
+    },
+    "SparseGCN-165": {
+      "trial": 4,
+      "hyperparameters": {
+        "dropout": 0.3,
+        "focal_alpha": 0.9,
+        "focal_gamma": 0.0,
+        "hidden_dim": 64,
+        "lr": 0.012529411695613717,
+        "patience": 15,
+        "weight_decay": 0.00011572656207067694
+      },
+      "mean_val_pr_auc": 0.8700126268646854,
+      "val_pr_auc_per_seed": {
+        "1001": 0.8793916547255799,
+        "1002": 0.8606335990037909
+      },
+      "mean_val_f1": 0.8246847942762283,
+      "n_params": 10882,
+      "mean_best_epoch": 96.5,
+      "m1_default_mean_val_pr_auc": 0.7500724061554296,
+      "n_trials_evaluated": 20,
+      "rank_of_m1_default": 19
+    },
+    "HybridGCN-165": {
+      "trial": 17,
+      "hyperparameters": {
+        "dropout": 0.3,
+        "focal_alpha": 0.5,
+        "focal_gamma": 0.0,
+        "hidden_dim": 32,
+        "lr": 0.02875628287299537,
+        "patience": 10,
+        "weight_decay": 6.020052760263698e-05
+      },
+      "mean_val_pr_auc": 0.9408322961405514,
+      "val_pr_auc_per_seed": {
+        "1001": 0.9363231266620629,
+        "1002": 0.94534146561904
+      },
+      "mean_val_f1": 0.8840852861655859,
+      "n_params": 9922,
+      "mean_best_epoch": 56.0,
+      "m1_default_mean_val_pr_auc": 0.7885045631422245,
+      "n_trials_evaluated": 20,
+      "rank_of_m1_default": 16
+    },
+    "DirectedHybridGCN-165": {
+      "trial": 1,
+      "hyperparameters": {
+        "dropout": 0.2,
+        "focal_alpha": 0.75,
+        "focal_gamma": 0.0,
+        "hidden_dim": 32,
+        "lr": 0.007360406443577418,
+        "patience": 25,
+        "weight_decay": 0.00012370430570513875
+      },
+      "mean_val_pr_auc": 0.9785810897016098,
+      "val_pr_auc_per_seed": {
+        "1001": 0.9808975808955542,
+        "1002": 0.9762645985076653
+      },
+      "mean_val_f1": 0.9536394845514702,
+      "n_params": 14018,
+      "mean_best_epoch": 93.0,
+      "m1_default_mean_val_pr_auc": 0.9620324757595178,
+      "n_trials_evaluated": 20,
+      "rank_of_m1_default": 10
+    }
+  },
+  "test_overrides_used": false
+}

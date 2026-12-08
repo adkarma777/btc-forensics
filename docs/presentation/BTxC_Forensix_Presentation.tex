@@ -1,0 +1,469 @@
+\documentclass[aspectratio=169, 10pt]{beamer}
+
+% -----------------------------------------------------------------------------
+% Theme and Visual Setup
+% -----------------------------------------------------------------------------
+\usetheme{Madrid}
+\usecolortheme{beaver}
+\usefonttheme{professionalfonts}
+
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath, amsfonts, amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{algorithm2e}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric}
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+
+% Custom Academic Deep Blue
+\definecolor{CustomBlue}{RGB}{20, 60, 140}
+\definecolor{GoodGreen}{RGB}{15, 140, 100}
+\definecolor{BadRed}{RGB}{190, 40, 40}
+
+\setbeamercolor{structure}{fg=CustomBlue}
+\setbeamercolor{palette primary}{bg=CustomBlue, fg=white}
+\setbeamercolor{palette secondary}{bg=CustomBlue!85, fg=white}
+\setbeamercolor{palette tertiary}{bg=CustomBlue!70, fg=white}
+
+\setbeamercolor{frametitle}{bg=CustomBlue, fg=white}
+\setbeamercolor{title}{bg=CustomBlue, fg=white}
+\setbeamercolor{block title}{bg=CustomBlue, fg=white}
+\setbeamercolor{block body}{bg=CustomBlue!10, fg=black}
+\setbeamercolor{block title alerted}{bg=BadRed, fg=white}
+\setbeamercolor{block body alerted}{bg=BadRed!8, fg=black}
+\setbeamercolor{block title example}{bg=GoodGreen, fg=white}
+\setbeamercolor{block body example}{bg=GoodGreen!8, fg=black}
+
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{headline}{}
+\setbeamertemplate{footline}{}
+
+% full-width figure helper
+\newcommand{\fig}[2][0.80]{\centering\includegraphics[width=\linewidth,height=#1\textheight,keepaspectratio]{#2}}
+
+% -----------------------------------------------------------------------------
+% Presentation Metadata
+% -----------------------------------------------------------------------------
+\title[TangleForensix: Bitcoin Forensics \& Anomaly Detection]{Forensic Analysis \& Anomaly Detection in Bitcoin Transactions}
+
+\author[Anshul]{Anshul \\ \small MCL2025013}
+\institute[IIIT Allahabad]{
+    Department of Information Technology \\
+    Indian Institute of Information Technology, Allahabad \\
+    \vspace{0.2cm}
+    \small Supervised By: Dr. S. Venkatesan
+}
+\date[\today]{\today}
+
+\begin{document}
+
+% -----------------------------------------------------------------------------
+% 1. Title Slide
+% -----------------------------------------------------------------------------
+\begin{frame}[plain]
+    \centering
+    \vspace{0.25cm}
+    \begin{beamercolorbox}[sep=7pt,center,rounded=true,shadow=true]{title}
+        {\usebeamerfont{title}\bfseries\inserttitle}\par
+    \end{beamercolorbox}
+    \vspace{0.6cm}
+    {\usebeamerfont{author}\insertauthor}\par
+    \vspace{0.4cm}
+    {\usebeamerfont{institute}\insertinstitute}\par
+    \vspace{0.4cm}
+    {\usebeamerfont{date}\insertdate}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 2. Motivation
+% -----------------------------------------------------------------------------
+\begin{frame}{Motivation}
+\begin{columns}[T]
+\column{0.55\textwidth}
+\begin{itemize}
+    \item Bitcoin is \textbf{pseudonymous}: every payment is public, but not who made it.
+    \item Criminals use it for ransomware, scams and dark markets.
+    \item Investigators need tools that point to \textbf{suspicious transactions and addresses} in the public graph.
+    \item Two complementary approaches:
+    \begin{itemize}
+        \item \textbf{Rule-based forensics} on raw transactions (explainable, no labels needed).
+        \item \textbf{Graph machine learning} on labelled transaction graphs.
+    \end{itemize}
+\end{itemize}
+\column{0.42\textwidth}
+\begin{block}{Challenge}
+Illicit transactions are rare (about 10\% of labelled data), patterns change over time, and many published results leak future information into training.
+\end{block}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 3. Research question and contributions
+% -----------------------------------------------------------------------------
+\begin{frame}{Research Question \& Contributions}
+\begin{block}{Research question}
+Can a graph neural network detect illicit Bitcoin transactions better than a plain GCN and ordinary machine learning, when tested \textbf{honestly on the future}?
+\end{block}
+\vspace{0.2cm}
+\textbf{Contributions}
+\begin{enumerate}
+    \item \textbf{HybridGCN}: a dual-encoder graph model that keeps each transaction's own features separate from neighbourhood messages.
+    \item A \textbf{leakage-free, pre-registered evaluation protocol} (strict temporal split, train-only scaling, locked configurations, 10 seeds, exact statistical tests).
+    \item Five follow-up experiments (M1--M5), including an \textbf{Advanced HybridGCN} ablation.
+    \item \textbf{TangleForensix}: a rule-based UTXO forensics tool with address clustering and an interactive D3.js dashboard.
+\end{enumerate}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 4. System overview
+% -----------------------------------------------------------------------------
+\begin{frame}{System Overview: Two Independent Modules}
+\fig[0.82]{01_system_overview.png}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 5. Mode B pipeline
+% -----------------------------------------------------------------------------
+\begin{frame}{Mode B: Rule-Based UTXO Forensics}
+\begin{columns}[T]
+\column{0.60\textwidth}
+\fig[0.75]{02_modeb_pipeline.png}
+\column{0.38\textwidth}
+\small
+\textbf{Change-address heuristics}
+\begin{enumerate}
+    \item Excess input filter
+    \item Large value examiner (threshold 0.85)
+    \item First-time recipient
+\end{enumerate}
+\textbf{Algorithm 4}: address clustering with Union-Find (DSU).
+
+\vspace{0.2cm}
+Output: clusters, risk flags and a self-contained \textbf{D3.js dashboard}.
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 6. Mode B patterns
+% -----------------------------------------------------------------------------
+\begin{frame}{Mode B: Laundering Pattern Indicators}
+\fig[0.72]{03_modeb_patterns.png}
+\vspace{-0.1cm}
+{\footnotesize Sweep, peeling-chain, wash and dust indicators. Demonstrated on synthetic data; no labels, fully explainable.}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 7. Dataset
+% -----------------------------------------------------------------------------
+\begin{frame}{Mode A: The Elliptic Dataset}
+\begin{columns}[T]
+\column{0.62\textwidth}
+\fig[0.75]{04_data_over_time.png}
+\column{0.36\textwidth}
+\small
+\begin{itemize}
+    \item 203,769 transactions, 234,355 edges
+    \item 49 timesteps (about 2 weeks each)
+    \item 165 features: 93 local + 72 aggregated
+    \item 46,564 labelled; \textbf{4,545 illicit}
+    \item Unknown labels are masked from the loss
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 8. Protocol
+% -----------------------------------------------------------------------------
+\begin{frame}{Leakage-Free Evaluation Protocol}
+\begin{columns}[T]
+\column{0.60\textwidth}
+\fig[0.75]{05_split_safeguards.png}
+\column{0.38\textwidth}
+\small
+\begin{itemize}
+    \item Train ts 1--30, validation 31--34, \textbf{test 35--49}
+    \item Scaler fitted on training nodes only
+    \item LayerNorm, never BatchNorm
+    \item Threshold chosen on validation only
+    \item Configurations \textbf{locked in git} before the test is run
+    \item 10 seeds; exact Wilcoxon + Holm
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 9. HybridGCN architecture
+% -----------------------------------------------------------------------------
+\begin{frame}{Proposed Model: HybridGCN (Dual Encoder)}
+\fig[0.66]{06_hybridgcn.png}
+\vspace{-0.1cm}
+\begin{block}{Key idea}
+Encode the 93 \textbf{local} and 72 \textbf{aggregated} features separately, fuse them, then run 2 GCN layers. \textbf{Residual (skip) connections} carry each transaction's own signal past the neighbour averaging, so it is not washed out.
+\end{block}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 10. Roadmap
+% -----------------------------------------------------------------------------
+\begin{frame}{Experimental Roadmap (M1--M5)}
+\fig[0.82]{07_workflow_milestones.png}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 11. Main GNN result
+% -----------------------------------------------------------------------------
+\begin{frame}{Key Result: HybridGCN vs Plain GCN}
+\begin{columns}[T]
+\column{0.50\textwidth}
+\centering
+\begin{tabular}{lcc}
+\toprule
+\textbf{Model} & \textbf{PR-AUC} & \textbf{F1} \\
+\midrule
+SparseGCN (plain GCN) & 0.476 & 0.505 \\
+\textbf{HybridGCN} & \textbf{0.668} & \textbf{0.665} \\
+DirectedHybridGCN & 0.683 & 0.671 \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.1cm}
+{\footnotesize Test ts 35--49, mean of 10 seeds.}
+
+\vspace{0.3cm}
+\begin{exampleblock}{HybridGCN $-$ plain GCN}
+\textbf{+0.19 PR-AUC} \\
+better on \textbf{10/10 seeds}, Holm $p = 0.008$ \\
+95\% CI [+0.10, +0.29] \\
+with \textbf{fewer} parameters (9,922 vs 10,882)
+\end{exampleblock}
+\column{0.48\textwidth}
+\small
+\textbf{What this shows}
+\begin{itemize}
+    \item The dual-encoder design fixes a real weakness of plain GCNs on fraud data.
+    \item The gain is not just extra capacity: HybridGCN is smaller.
+    \item Adding edge direction gives no significant gain (Holm $p = 0.49$), but makes training more stable.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 12. Full benchmark
+% -----------------------------------------------------------------------------
+\begin{frame}{Full Benchmark (M2: Equal Tuning Budget)}
+\begin{columns}[T]
+\column{0.55\textwidth}
+\centering
+\small
+\begin{tabular}{lcc}
+\toprule
+\textbf{Model} & \textbf{PR-AUC} & \textbf{F1} \\
+\midrule
+Logistic Regression & 0.259 & 0.397 \\
+SparseGCN (plain GCN) & 0.476 & 0.505 \\
+\textbf{HybridGCN (proposed)} & \textbf{0.668} & \textbf{0.665} \\
+DirectedHybridGCN & 0.683 & 0.671 \\
+MLP (93 local features) & 0.737 & 0.731 \\
+Random Forest (165 features) & 0.791 & 0.773 \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.1cm}
+{\footnotesize All models tuned with the same validation-only budget; 10 seeds.}
+\column{0.43\textwidth}
+\small
+\begin{itemize}
+    \item HybridGCN is the strongest \textbf{undirected graph model}.
+    \item Random Forest remains the best detector overall, as in the original Elliptic study.
+    \item Gap: HybridGCN $-$ RF $= -0.12$ PR-AUC (Holm $p = 0.008$).
+\end{itemize}
+\begin{block}{Research question}
+Why do strong tabular models still win on Elliptic? M3--M5 test this.
+\end{block}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 13. Paired seed view
+% -----------------------------------------------------------------------------
+\begin{frame}{Seed-by-Seed Comparison}
+\fig[0.82]{09_m2_paired.png}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 14. Over time
+% -----------------------------------------------------------------------------
+\begin{frame}{Detection Over Time: The Timestep 43 Collapse}
+\fig[0.68]{10_m2_per_timestep.png}
+\vspace{-0.1cm}
+{\small Every model, graph or tabular, stops detecting illicit transactions from ts 43 onward (PR-AUC: RF 0.91 $\rightarrow$ 0.04; HybridGCN 0.80 $\rightarrow$ 0.03). This is a property of the data (concept drift), not of one model.}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 15. Why the graph adds little
+% -----------------------------------------------------------------------------
+\begin{frame}{Why Does the Graph Add Little? (Label-Free Probe)}
+\begin{columns}[T]
+\column{0.55\textwidth}
+\small
+Can neighbour averaging (what a GCN layer computes) reproduce Elliptic's 72 aggregated features?
+
+\vspace{0.2cm}
+\centering
+\begin{tabular}{lc}
+\toprule
+\textbf{Inputs} & \textbf{$R^2$} \\
+\midrule
+93 local features only & $-0.04$ \\
+local + 1-hop mean & 0.19 \\
+local + 1-hop + 2-hop means & 0.20 \\
+\bottomrule
+\end{tabular}
+\column{0.43\textwidth}
+\small
+\begin{itemize}
+    \item GCN averaging recreates only about \textbf{20\%} of the aggregated features.
+    \item They hold neighbour statistics (max, min, SD) that averaging cannot build.
+    \item Tabular models use this neighbourhood information \textbf{directly}.
+\end{itemize}
+\begin{block}{Hypothesis}
+Elliptic's features already carry the predictive graph signal.
+\end{block}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 16. M3 and M4
+% -----------------------------------------------------------------------------
+\begin{frame}{Extensions: Structural Features (M3) \& Ensembles (M4)}
+\begin{columns}[T]
+\column{0.58\textwidth}
+\fig[0.72]{13_m3_m4.png}
+\column{0.40\textwidth}
+\small
+\textbf{M3}: 8 forensic-style graph-shape features (fan-in, chain, split-rejoin).
+\begin{itemize}
+    \item More common among illicit transactions
+    \item But \textbf{no significant gain} for any model
+\end{itemize}
+\textbf{M4}: HybridGCN + Random Forest ensemble.
+\begin{itemize}
+    \item Raises precision to about 0.92
+    \item PR-AUC $-0.007$ vs RF alone; F1 gain not significant
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 17. M5 Advanced HybridGCN
+% -----------------------------------------------------------------------------
+\begin{frame}{M5: Advanced HybridGCN (Ablation V0--V7)}
+\begin{columns}[T]
+\column{0.50\textwidth}
+\fig[0.48]{14_m5_components.png}
+\small
+Five switchable upgrades, each tested alone (V1--V6) and combined (V7), chosen on validation only and locked before testing.
+\column{0.48\textwidth}
+\centering
+\small
+\begin{tabular}{lcc}
+\toprule
+\textbf{Variant} & \textbf{PR-AUC} & \textbf{F1} \\
+\midrule
+V0 HybridGCN, re-tuned & 0.725 & 0.690 \\
+V1 no graph & 0.669 & 0.622 \\
+V5 multi-scale & 0.739 & 0.715 \\
+V7 Advanced (combined) & 0.695 & 0.673 \\
+\midrule
+Random Forest (M2) & 0.791 & 0.773 \\
+\bottomrule
+\end{tabular}
+\begin{itemize}
+    \item Re-tuning lifts HybridGCN to \textbf{0.725} (from 0.668).
+    \item Removing the graph \textbf{hurts} (V1 $<$ V0).
+    \item No upgrade closes the gap to RF; V7 $\approx$ V0.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 18. Validation lesson
+% -----------------------------------------------------------------------------
+\begin{frame}{M5 Lesson: Validation Did Not Predict Test}
+\fig[0.82]{18b_m5_val_vs_test.png}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 19. Conclusions
+% -----------------------------------------------------------------------------
+\begin{frame}{Conclusions}
+\begin{exampleblock}{What worked}
+\begin{itemize}
+    \item \textbf{HybridGCN's dual encoder} beats a plain GCN by +0.19 PR-AUC on every seed, with fewer parameters.
+    \item The graph branch matters inside HybridGCN: removing it lowers performance (M5).
+    \item A \textbf{reproducible, leakage-free protocol}: same code and seed give bit-identical results.
+    \item Mode B gives explainable, label-free forensics with an interactive dashboard.
+\end{itemize}
+\end{exampleblock}
+\begin{alertblock}{What did not}
+\begin{itemize}
+    \item Random Forest (0.791) remains the best detector on Elliptic; graph features (M3), ensembles (M4) and architecture upgrades (M5) did not close the gap.
+    \item Every model fails after timestep 43.
+\end{itemize}
+\end{alertblock}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 20. Limitations and future work
+% -----------------------------------------------------------------------------
+\begin{frame}{Limitations \& Future Work}
+\begin{columns}[T]
+\column{0.48\textwidth}
+\textbf{Limitations}
+\small
+\begin{itemize}
+    \item One dataset, one temporal split
+    \item Short validation window (4 timesteps) makes model selection unreliable
+    \item Elliptic has no addresses or amounts, so Mode B and Mode A cannot be joined
+    \item Mode B demonstrated on synthetic data
+\end{itemize}
+\column{0.48\textwidth}
+\textbf{Future work}
+\small
+\begin{itemize}
+    \item Rolling or longer validation windows
+    \item Drift detection and periodic retraining after ts 43
+    \item Richer aggregators (max, SD) and temporal GNNs
+    \item Apply Mode B to real UTXO data; datasets with addresses (e.g.\ Elliptic++)
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 21. Thank you
+% -----------------------------------------------------------------------------
+\begin{frame}[plain]
+\centering
+\vspace{2cm}
+\begin{beamercolorbox}[sep=10pt,center,rounded=true,shadow=true]{title}
+    {\Large\bfseries Thank You}\par
+    \vspace{0.2cm}
+    {\large Questions?}
+\end{beamercolorbox}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% Backup slides
+% -----------------------------------------------------------------------------
+\appendix
+\begin{frame}{Backup: M5 Final Test Results (All Variants)}
+\fig[0.82]{18_m5_final.png}
+\end{frame}
+
+\begin{frame}{Backup: Full M2 Results}
+\fig[0.82]{08_m2_results.png}
+\end{frame}
+
+\end{document}

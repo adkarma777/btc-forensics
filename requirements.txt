@@ -1,0 +1,19 @@
+# BTxC Forensix: direct third-party dependencies, pinned to the versions
+# installed when this file was recorded (2026-11-15, Python 3.12.10).
+# Full environment freeze: docs/migration/phase0/pip_freeze_2026-11-15.txt
+#
+# Install: python -m pip install -r requirements.txt
+
+# Core (Mode A, Mode B, shared)
+numpy==2.5.2
+scipy==1.18.0
+pandas==3.0.5
+scikit-learn==1.9.0
+torch==2.13.0
+PyYAML==6.0.3
+
+# Documentation / PDF generators only (not needed for experiments)
+reportlab==5.0.1
+fpdf2==2.9.0
+Markdown==3.11.2
+pdfminer.six==20260107

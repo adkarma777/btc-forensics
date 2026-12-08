@@ -1,0 +1,46 @@
+# BTxC Forensix Configuration File
+# Leakage-Resistant Hybrid Graph Machine Learning for Bitcoin Forensics
+
+dataset:
+  elliptic_dir: "data/elliptic_bitcoin_dataset"
+  features_csv: "data/elliptic_bitcoin_dataset/elliptic_txs_features.csv"
+  classes_csv: "data/elliptic_bitcoin_dataset/elliptic_txs_classes.csv"
+  edgelist_csv: "data/elliptic_bitcoin_dataset/elliptic_txs_edgelist.csv"
+
+temporal_split:
+  train_min_ts: 1
+  train_max_ts: 30
+  val_min_ts: 31
+  val_max_ts: 34
+  test_min_ts: 35
+  test_max_ts: 49
+  evaluation_mode: "temporal"  # Options: 'temporal' (strict, no lookahead) or 'transductive'
+
+model:
+  architecture: "GCN"
+  in_dim: 166               # Elliptic benchmark feature dim (or 29 for hybrid raw)
+  hidden_dim: 64
+  out_dim: 2
+  num_layers: 2
+  dropout: 0.2
+  learning_rate: 0.005
+  weight_decay: 0.0001
+  epochs: 100
+  patience: 15
+  loss_type: "focal"        # Options: 'focal', 'weighted_bce', 'ce'
+  focal_alpha: 0.75
+  focal_gamma: 2.0
+  pos_weight: 5.0
+
+evaluation:
+  seeds: [42, 123, 456, 789, 2026]
+  decision_threshold_metric: "f1"  # Threshold chosen on validation set to maximize F1
+  top_k_capacities: [10, 20, 50, 100]
+
+paths:
+  output_dir: "outputs/mode_a"
+  experiments_dir: "outputs/mode_a"
+  metrics_dir: "outputs/mode_a/metrics"
+  predictions_dir: "outputs/mode_a/predictions"
+  configs_dir: "outputs/mode_a/configs"
+  ablations_dir: "outputs/mode_a/ablations"

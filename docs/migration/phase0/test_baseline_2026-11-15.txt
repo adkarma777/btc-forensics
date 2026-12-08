@@ -1,0 +1,133 @@
+test_forensic_case_report_generation (test_explainability.TestExplainabilitySuite.test_forensic_case_report_generation)
+Verifies structured 10-point forensic report creation. ... C:\Users\advis\Documents\btc-forensics\src\graph_builder.py:94: UserWarning: Sparse invariant checks are implicitly disabled. Memory errors (e.g. SEGFAULT) will occur when operating on a sparse tensor which violates the invariants, but checks incur performance overhead. To silence this warning, explicitly opt in or out. See `torch.sparse.check_sparse_tensor_invariants.__doc__` for guidance.  (Triggered internally at C:\actions-runner\_work\pytorch\pytorch\aten\src\ATen\Context.cpp:823.)
+  sparse_tensor = torch.sparse_coo_tensor(i, v, torch.Size([num_nodes, num_nodes])).coalesce()
+ok
+test_gradient_saliency_attribution (test_explainability.TestExplainabilitySuite.test_gradient_saliency_attribution)
+Verifies Gradient x Input saliency ranking. ... ok
+test_integrated_gradients_attribution (test_explainability.TestExplainabilitySuite.test_integrated_gradients_attribution)
+Verifies Integrated Gradients computation. ... ok
+test_perturbation_verification (test_explainability.TestExplainabilitySuite.test_perturbation_verification)
+Verifies empirical perturbation sensitivity. ... ok
+test_subgraph_extraction (test_explainability.TestExplainabilitySuite.test_subgraph_extraction)
+Verifies 1-hop and 2-hop directed subgraph extraction. ... ok
+test_mode_b_artifact_isolation (test_mode_b_isolation.TestModeBIsolation.test_mode_b_artifact_isolation)
+Verifies that Mode B training writes to dedicated mode_b artifacts and does not overwrite Mode A. ... [INFO] --- Running Mode B GNN Training on: output/hybrid_graph.npz ---
+ERROR
+test_mode_b_pipeline_execution (test_mode_b_isolation.TestModeBIsolation.test_mode_b_pipeline_execution)
+Verifies Mode B end-to-end pipeline execution on real BTC transaction data. ... FAIL
+test_directed_hybrid_gcn_forward_backward (test_models.TestModelArchitectures.test_directed_hybrid_gcn_forward_backward)
+Verifies Proposed DirectedHybridGCN forward and backward passes. ... C:\Users\advis\AppData\Local\Programs\Python\Python312\Lib\site-packages\torch\nn\modules\module.py:520: ResourceWarning: unclosed file <_io.FileIO name='output/hybrid_graph.npz' mode='rb' closefd=True>
+  super().__setattr__("_load_state_dict_post_hooks", OrderedDict())
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_focal_loss_unknown_label_isolation (test_models.TestModelArchitectures.test_focal_loss_unknown_label_isolation)
+Verifies that unknown labels (-1) generate exactly 0 loss and 0 gradient. ... ok
+test_hybrid_gcn_forward_backward (test_models.TestModelArchitectures.test_hybrid_gcn_forward_backward)
+Verifies Proposed Dual-Encoder HybridGCN forward pass and backpropagation. ... ok
+test_loss_factory (test_models.TestModelArchitectures.test_loss_factory)
+Verifies create_loss_function factory with supported loss types. ... ok
+test_elliptic_dataset_loading_and_alignment (test_pipeline.TestBTxCDataPipeline.test_elliptic_dataset_loading_and_alignment)
+Validates that Elliptic dataset loads, aligns, and has zero NaNs. ... [INFO] Loading Elliptic dataset from:
+  Features: data/elliptic_bitcoin_dataset/elliptic_txs_features.csv
+  Classes:  data/elliptic_bitcoin_dataset/elliptic_txs_classes.csv
+  Edges:    data/elliptic_bitcoin_dataset/elliptic_txs_edgelist.csv
+[INFO] Elliptic Dataset Loaded Successfully:
+  Total Nodes:      203,769
+  Total Edges:      234,355
+  Feature Dim:      165
+  Timesteps:        49 (range 1 to 49)
+  Class Breakdown:  Licit: 42,019 | Illicit: 4,545 | Unknown: 157,205
+ok
+test_sparse_laplacian_and_temporal_graph_filtering (test_pipeline.TestBTxCDataPipeline.test_sparse_laplacian_and_temporal_graph_filtering)
+Verifies sparse Laplacian construction and temporal edge filtering. ... ok
+test_temporal_splits_and_anti_leakage (test_pipeline.TestBTxCDataPipeline.test_temporal_splits_and_anti_leakage)
+Verifies chronological split boundaries and zero lookahead leakage. ... [INFO] Loading Elliptic dataset from:
+  Features: data/elliptic_bitcoin_dataset\elliptic_txs_features.csv
+  Classes:  data/elliptic_bitcoin_dataset\elliptic_txs_classes.csv
+  Edges:    data/elliptic_bitcoin_dataset\elliptic_txs_edgelist.csv
+[INFO] Elliptic Dataset Loaded Successfully:
+  Total Nodes:      203,769
+  Total Edges:      234,355
+  Feature Dim:      165
+  Timesteps:        49 (range 1 to 49)
+  Class Breakdown:  Licit: 42,019 | Illicit: 4,545 | Unknown: 157,205
+[INFO] Temporal Splits Created:
+  Train Period (TS 1-30): 123,287 nodes (26,905 labeled: 2954 illicit, 23951 licit)
+  Val Period   (TS 31-34): 12,978 nodes (2,989 labeled: 508 illicit, 2481 licit)
+  Test Period  (TS 35-49): 67,504 nodes (16,670 labeled: 1083 illicit, 15587 licit)
+  Total Unknown Nodes Excluded from Evaluation: 157,205 (77.1%)
+ok
+test_derive_btc_parents_uncapped (test_pipeline.TestDirectedGraphAndLossValidation.test_derive_btc_parents_uncapped)
+Verifies that _derive_btc_parents supports uncapped parent ancestry for multi-input transactions. ... ok
+test_directed_sparse_gcn_forward_backward (test_pipeline.TestDirectedGraphAndLossValidation.test_directed_sparse_gcn_forward_backward)
+Verifies forward and backward gradients for DirectedSparseGCN. ... ok
+test_directed_sparse_laplacians_directionality (test_pipeline.TestDirectedGraphAndLossValidation.test_directed_sparse_laplacians_directionality)
+Validates that A_in and A_out separate incoming and outgoing edges correctly. ... ok
+test_focal_loss_ignore_index_behavior (test_pipeline.TestDirectedGraphAndLossValidation.test_focal_loss_ignore_index_behavior)
+Verifies that unknown labels (-1) are strictly ignored in FocalLoss calculation. ... ok
+test_algorithm_1_excess_input_filter (test_pipeline.TestForensicHeuristics.test_algorithm_1_excess_input_filter)
+Synthetic test for Algorithm 1: output < min(inputs). ... ok
+test_algorithm_2_large_value_examiner (test_pipeline.TestForensicHeuristics.test_algorithm_2_large_value_examiner)
+Synthetic test for Algorithm 2: dominating output > 85%. ... ok
+test_algorithm_3_first_time_recipient (test_pipeline.TestForensicHeuristics.test_algorithm_3_first_time_recipient)
+Synthetic test for Algorithm 3: exactly one brand new address. ... ok
+test_algorithm_4_dsu_clustering (test_pipeline.TestForensicHeuristics.test_algorithm_4_dsu_clustering)
+Verifies Union-Find clustering with path compression. ... ok
+test_sweep_and_wash_trading_predicates (test_pipeline.TestForensicHeuristics.test_sweep_and_wash_trading_predicates)
+Verifies sweep consolidation and circular wash trading predicates. ... ok
+test_explainable_ai_saliency_and_subgraph (test_pipeline.TestModelsAndExplainability.test_explainable_ai_saliency_and_subgraph)
+Verifies feature attribution saliency and subgraph extraction. ... ok
+test_sparse_gcn_forward_backward (test_pipeline.TestModelsAndExplainability.test_sparse_gcn_forward_backward)
+Verifies Sparse GCN forward pass and gradient flow. ... ok
+test_layernorm_node_independence (test_temporal_leakage.TestTemporalLeakagePrevention.test_layernorm_node_independence)
+Proves that LayerNorm normalizes each transaction node independently ... ok
+test_mask_disjointness_and_coverage (test_temporal_leakage.TestTemporalLeakagePrevention.test_mask_disjointness_and_coverage)
+Verifies that temporal masks have zero intersection and valid union. ... [INFO] Temporal Splits Created:
+  Train Period (TS 1-30): 20 nodes (20 labeled: 10 illicit, 10 licit)
+  Val Period   (TS 31-34): 20 nodes (20 labeled: 10 illicit, 10 licit)
+  Test Period  (TS 35-49): 20 nodes (20 labeled: 10 illicit, 10 licit)
+  Total Unknown Nodes Excluded from Evaluation: 0 (0.0%)
+ok
+test_past_predictions_invariant_to_future_edges (test_temporal_leakage.TestTemporalLeakagePrevention.test_past_predictions_invariant_to_future_edges)
+Proves that adding future edges does not leak into earlier graph representations ... ok
+test_scaler_invariant_to_future_features (test_temporal_leakage.TestTemporalLeakagePrevention.test_scaler_invariant_to_future_features)
+Proves that modifying or corrupting future (validation and test) features ... [INFO] Temporal Splits Created:
+  Train Period (TS 1-30): 20 nodes (20 labeled: 10 illicit, 10 licit)
+  Val Period   (TS 31-34): 20 nodes (20 labeled: 10 illicit, 10 licit)
+  Test Period  (TS 35-49): 20 nodes (20 labeled: 10 illicit, 10 licit)
+  Total Unknown Nodes Excluded from Evaluation: 0 (0.0%)
+[INFO] Temporal Splits Created:
+  Train Period (TS 1-30): 20 nodes (20 labeled: 10 illicit, 10 licit)
+  Val Period   (TS 31-34): 20 nodes (20 labeled: 10 illicit, 10 licit)
+  Test Period  (TS 35-49): 20 nodes (20 labeled: 10 illicit, 10 licit)
+  Total Unknown Nodes Excluded from Evaluation: 0 (0.0%)
+ok
+
+======================================================================
+ERROR: test_mode_b_artifact_isolation (test_mode_b_isolation.TestModeBIsolation.test_mode_b_artifact_isolation)
+Verifies that Mode B training writes to dedicated mode_b artifacts and does not overwrite Mode A.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\advis\Documents\btc-forensics\tests\test_mode_b_isolation.py", line 58, in test_mode_b_artifact_isolation
+    summary = train_from_npz(
+              ^^^^^^^^^^^^^^^
+  File "C:\Users\advis\Documents\btc-forensics\train_hybrid_gnn.py", line 96, in train_from_npz
+    x_hybrid = data["x_hybrid"].astype(np.float32)
+               ~~~~^^^^^^^^^^^^
+  File "C:\Users\advis\AppData\Local\Programs\Python\Python312\Lib\site-packages\numpy\lib\_npyio_impl.py", line 243, in __getitem__
+    raise KeyError(f"{key} is not a file in the archive") from None
+KeyError: 'x_hybrid is not a file in the archive'
+
+======================================================================
+FAIL: test_mode_b_pipeline_execution (test_mode_b_isolation.TestModeBIsolation.test_mode_b_pipeline_execution)
+Verifies Mode B end-to-end pipeline execution on real BTC transaction data.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\advis\Documents\btc-forensics\tests\test_mode_b_isolation.py", line 38, in test_mode_b_pipeline_execution
+    self.assertGreater(len(txs), 0)
+AssertionError: 0 not greater than 0
+
+----------------------------------------------------------------------
+Ran 29 tests in 15.441s
+
+FAILED (failures=1, errors=1)

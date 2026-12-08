@@ -1,0 +1,33 @@
+diff --git a/MODEL_ARCHITECTURE.md b/MODEL_ARCHITECTURE.md
+index 350fde68fe9e776437a96a386e76796afce7607a..c8422d3f54515167f500562594996903f46782c8 100644
+--- a/MODEL_ARCHITECTURE.md
++++ b/MODEL_ARCHITECTURE.md
+@@ -177,3 +177,4 @@ $$\hat{C}_i = \mathbb{I}(\hat{y}_i \ge T^*) \quad \forall i \in V_{\text{test}}$
+ 
+ No test labels are ever accessed or observed during threshold selection.
+ 
++/
+\ No newline at end of file
+diff --git a/project_structure.txt b/project_structure.txt
+index e4cad79976fe6a860456db169bf1e9b5c1e666f1..91478b2c567c6536f5f04c53c7750c18246a192d 100644
+--- a/project_structure.txt
++++ b/project_structure.txt
+@@ -7,7 +7,7 @@
+ ./TangleForensix_Documentation.md
+ ./TangleForensix_Documentation.pdf
+ ./btc_presentation.csv
+-./btc_transactions.csv
++./btc_transactions.csv 
+ ./btc_transactions_1000.csv
+ ./check_elliptic.py
+ ./configs/default.yaml
+diff --git a/scratch/extract_pdf.py b/scratch/extract_pdf.py
+index 740584fadcd8789e58634fafcb5299161fe8f34e..2ccddc1789d31598e8f549a84852ff48cdf1dc8b 100644
+--- a/scratch/extract_pdf.py
++++ b/scratch/extract_pdf.py
+@@ -1,4 +1,4 @@
+-import sys
++jbn import sys
+ from pdfminer.high_level import extract_text
+ pdf_path = r'C:\\Users\\advis\\Documents\\btc-forensics\\execution_gnn.pdf'
+ text = extract_text(pdf_path)

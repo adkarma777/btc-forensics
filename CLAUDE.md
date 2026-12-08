@@ -1,113 +1,90 @@
 # CLAUDE.md
+**Project:** BTxC Forensix  
+**Research Focus:** Explainable, Leakage-Resistant Graph Learning for Bitcoin Transaction Forensics  
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+---
 
-## What this project does
+## 1. System Overview
 
-BTxC Forensix is a forensic analysis tool for Bitcoin transactions. It applies graph heuristics to detect suspicious patterns — sweep transactions, wash trading, change-address clusters — and renders an interactive D3.js GUI for exploration.
+One project, two independent modules plus shared infrastructure (layout established by the 2026-11-15 architecture migration, `docs/migration/MIGRATION_LOG.md`):
 
-The project is a reference implementation of the paper:
-> **BTxC Forensix: A tool for forensic analysis of IOTA funds**, IIIT Allahabad
+- **Mode A: Elliptic AML graph ML (`mode_a_elliptic/`).** The Elliptic benchmark (203,769 transactions, 234,355 directed edges, all intra-timestep, 49 timesteps, 165 features). Temporal splitting, LR/RF/MLP/SparseGCN baselines, the dual-encoder `HybridGCN`, `DirectedHybridGCN`, LayerNorm, Focal Loss, Integrated Gradients. Never uses raw UTXO data. Exception: milestone M9 (Mode A + B fusion) reads the Elliptic++ address-transaction edge lists in `data/ellipticpp/` (address strings and Elliptic txIds only; never Elliptic++ labels, wallet features or transaction features) to compute causal address heuristics (`mode_a_elliptic/address_features.py`).
+- **Mode B: raw Bitcoin UTXO forensics (`mode_b_bitcoin/`).** Algorithms 1–4 (change-address heuristics, DSU clustering), sweep/peel/wash/dust indicators, 29-D feature extraction, D3.js dashboard. Never uses Elliptic data or labels. GNN training on its tensor is EXPERIMENTAL (`mode_b_bitcoin/experimental/`, RB-05).
+- **`shared/`**: only infrastructure used by both modes (seeding, metrics and threshold search, reporting, sparse adjacency, generic GCN/MLP layers, FocalLoss).
+- **`app/main.py`**: the single CLI that selects a mode (dispatch only).
 
-## Running the project
+**Research status:** no validated benchmark result exists yet. E1–E6 (`checkpoints/mode_a/historical/`) were trained with test labels, and the Mode B CSVs are synthetic. The Elliptic features themselves contain look-ahead address aggregates (RB-26, Safar et al. 2026): treat M1–M8 numbers as results on the published features, not as leakage-free estimates (M9: without the flagged columns RF test PR-AUC drops 0.79 → 0.60, 0.65 with causal address features; M10: 0.69 with gradient boosting on C51 + 5 address flags + within-timestep neighbour aggregates; M11: 0.72 adding causal, label-derived address taint, the best leakage-screened result). Open issues: `docs/RESEARCH_BUG_LOG.md`. Discovery audit: `docs/CLAUDE_PROJECT_UNDERSTANDING.md`.
 
-No external dependencies — pure Python standard library.
+---
 
-```bash
-# Full BTC pipeline (load → analyse → render → open GUI)
-python main.py
-
-# Custom BTC CSV
-python main.py --input /path/to/btc_transactions.csv \
-               --json  output/btc_results.json \
-               --html  output/btc_btxc_forensix.html
-
-# Open the GUI
-xdg-open output/btc_btxc_forensix.html   # Linux
-```
-
-Default BTC input path hardcoded in `main.py`: `/home/anshul/btc_project/data/btc_transactions.csv`
-
-## Running modules individually
+## 2. Core Commands & Workflows
 
 ```bash
-# Analyse only
-python tangle_heuristic_mapper.py \
-  --input  /path/to/btc_transactions.csv \
-  --output output/btc_results.json
+python -m pytest -q                                   # all active tests (pytest.ini testpaths)
 
-# Render only (needs results JSON)
-python tangle_renderer.py \
-  --input  output/btc_results.json \
-  --output output/btc_btxc_forensix.html
+python -m app.main                                    # overview; `python -m app.main mode-a|mode-b` lists commands
+python -m app.main mode-a audit-data                  # Elliptic dataset audit -> outputs/mode_a/
+python -m app.main mode-a train --epochs 100 --seeds 42 123   # multi-seed benchmark (TRAINS; long-running)
+python -m app.main mode-a verify-leakage              # adversarial leakage suite (synthetic data)
+python -m app.main mode-b analyze --input data/mode_b/synthetic/btc_transactions.csv   # heuristics + D3 dashboard -> outputs/mode_b/
+python -m app.main mode-b train-npz --npz outputs/mode_b/hybrid_graph.npz             # EXPERIMENTAL
 ```
 
-## Architecture
+Legacy commands (`python train_hybrid_gnn.py --elliptic`, `python main.py`, `python elliptic_integration.py`, …) still work through logic-free compatibility shims at the old paths. `mode-a ablate` is broken (RB-16).
 
-### Pipeline flow
+---
+
+## 3. Architecture & Key Modules
 
 ```
-btc_transactions.csv
-  └─▶ load_transactions_csv()      — auto-detects BTC vs IOTA format, strips
-  │                                   unknown addrs + zero-value outputs,
-  │                                   derives DAG parents from UTXO flow
-  └─▶ cluster_and_analyze()        — applies Algorithms 1–4, builds Union-Find
-  └─▶ detect_wash_trading_pass()   — post-clustering second pass
-  └─▶ write_results_json()         — writes btc_results.json
-  └─▶ build_html()                 — embeds JSON into self-contained HTML
+app/main.py                      unified CLI (runpy dispatch; imports neither mode statically)
+mode_a_elliptic/                 config.py + configs/default.yaml, data_loader.py, temporal_split.py,
+                                 graph_builder.py (filter_temporal_edges), models.py (HybridGCN, DirectedHybridGCN),
+                                 baselines.py, train.py, elliptic_integration.py, ablations.py, explain.py,
+                                 audit_dataset.py, verify_adversarial_leakage.py, verify_deep_acceptance.py, tests/,
+                                 address_features.py + m9/ (M9 fusion; models.FusionHybridGCN),
+                                 neighbour_features.py + m10/ (M10 gradient boosting + graph features),
+                                 taint_features.py + m11/ (M11 causal address taint, label-derived)
+mode_b_bitcoin/                  tangle_heuristic_mapper.py, dust_attack.py, hybrid_feature_extractor.py,
+                                 feature_extractor.py, tangle_renderer.py (D3.js), main.py,
+                                 generate_presentation_dataset.py, experimental/train_npz.py, tests/
+shared/                          evaluate.py, models.py, graph_builder.py, reporting.py, seeding.py
+tests/                           test_architecture.py (boundaries), test_paths.py (data/output isolation), test_app_cli.py
+data/elliptic_bitcoin_dataset/   real Elliptic CSVs (gitignored; location fixed)
+data/ellipticpp/                 Elliptic++ AddrTx/TxAddr edge lists for M9 (gitignored; SHA-256 in m9_preregistration.yaml)
+data/mode_a/fixtures/, data/mode_b/synthetic/   synthetic data (see data/README.md, MANIFEST.sha256)
+checkpoints/mode_a/historical/   E1-E6 checkpoints + VALIDITY.md (historical, invalid as test results)
+outputs/mode_a/, outputs/mode_b/ all new results (gitignored)
+output/                          FROZEN legacy artifacts: never write here
+archive/                         inactive, preserved material (archive/README.md); never import it
 ```
 
-### Module responsibilities
+---
 
-**`tangle_heuristic_mapper.py`** — all analysis logic
-- `Transaction` dataclass — internal representation
-- `DisjointSet` — Union-Find with path compression and union by rank
-- `excess_input_filter()` — Algorithm 1: change addr when output < min(inputs)
-- `large_value_examiner()` — Algorithm 2: change addr when Omax dominates by >85%
-- `first_time_recipient()` — Algorithm 3: change addr when exactly one output is brand-new
-- `is_sweep()` — multi-input → single-output consolidation
-- `is_wash_trading()` — funds never leave sender's cluster (requires ≥2 outputs)
-- `cluster_and_analyze()` — drives Algorithms 1–3, feeds results into DSU
-- `detect_wash_trading_pass()` — second pass after clustering is complete
-- `load_transactions_csv()` — auto-detects BTC (`transaction_id` column) vs IOTA (`id` column) format
+## 4. Methodological Invariants (Do Not Violate)
 
-**`tangle_renderer.py`** — single `build_html()` function that produces a self-contained HTML/JS file. All D3 simulation logic is inlined. No server needed.
+1. **Strict Chronological Splitting:**
+   - Train: Timesteps 1–30.
+   - Validation: Timesteps 31–34 (Used *exclusively* for hyperparameter tuning & threshold calibration).
+   - Test: Timesteps 35–49 (Zero lookahead; evaluated with fixed threshold $T^*$).
+2. **Preprocessing Anti-Leakage:**
+   - Feature scalers (`StandardScaler`) must be fitted *strictly* on training period nodes ($t \le 30$).
+3. **Layer Normalization vs Batch Normalization:**
+   - Do NOT use `nn.BatchNorm1d` on the full graph. Monolithic BatchNorm leaks future node statistics into past node representations. Always use `nn.LayerNorm(hidden_dim)`.
+4. **165 Numerical Features:**
+   - The feature CSV contains 167 columns: column 0 is `txId`, column 1 is `timestep`. Exactly 165 features (93 local, 72 aggregated) must be used as numerical inputs for the main benchmark (M1, M2, M4); `txId` and `timestep` are never inputs.
+   - Exception: a pre-registered extension may append derived features, provided they are computed without labels, are row-aligned and leakage-tested, and are reported as a separate, clearly labelled experiment. Currently M3 (`mode_a_elliptic/structural_features.py`, 165 + 8 edge-list features) and M8 (`mode_a_elliptic/motif_features.py`, + 11 motif features, 184 total; `mode_a_elliptic/m8/`). The invalid 178-D bridge (RB-03) never qualifies.
+   - Exception 2 (stacking): a pre-registered extension may append a label-derived score only if it is cross-fitted out-of-timestep (a training node's score never comes from a model that saw its timestep's labels; all edges are intra-timestep), the cross-fitting is unit-tested, a shuffled-label leakage gate passes, and results are reported as a separate, clearly labelled stacking experiment, never as a 165-feature benchmark result. Currently T2G (M6 exploratory, M7 confirmatory: `mode_a_elliptic/m7/`) and M11 address taint (`mode_a_elliptic/taint_features.py`, `mode_a_elliptic/m11/`), whose rule is stricter than cross-fitting: a row at timestep t reads only labels of timesteps ≤ min(t − 1, H), H = 30 for fit/threshold and 34 for test (never a test label), unit-tested by label perturbation and truncation, plus a permuted-label gate.
+   - Exception 3 (address fusion, M9): label-free address heuristics may be appended if every column of a transaction at timestep t depends only on address activity of timesteps ≤ t (prior counts strictly < t; clustering at the end of t), this is unit-tested by truncation, the source edge lists are SHA-256-pinned, and the experiment uses the screened Elliptic set C51 (indices 0–20, 93–110, 117–128; RB-26). Reported as a separate, clearly labelled experiment, never as a 165-feature benchmark result. Currently `mode_a_elliptic/address_features.py` (16 columns, `mode_a_elliptic/m9/`) and M10 (`mode_a_elliptic/neighbour_features.py`: within-timestep neighbour aggregates of C51 and the 5 binary address flags, intra-timestep edges only; `mode_a_elliptic/m10/`).
+5. **Masking Unknown Nodes:**
+   - Unknown transactions (`class == -1`) must never contribute to supervised cross-entropy or focal losses.
 
-**`main.py`** — thin orchestrator that calls mapper then renderer, prints a flag-count summary table.
+---
 
-### CSV format auto-detection
+## 5. Repository Rules
 
-`load_transactions_csv()` branches on the presence of `transaction_id` vs `id` in the header:
-- **BTC mode**: no `type`, no `parents` (derived from UTXO flow), strips `unknown`/zero-value entries
-- **IOTA mode**: has `type` and explicit `parents`, sorts by timestamp for Algorithm 4
-
-### Key algorithmic constraints (do not break these)
-
-- Algorithm 3 (`first_time_recipient`) must receive H *before* the current tx is added to it — the `H.update()` call in `cluster_and_analyze` happens *after* the heuristic runs.
-- `detect_wash_trading_pass` must run *after* `cluster_and_analyze` — it needs the fully-built DSU.
-- `is_wash_trading` skips txs already flagged `sweep` to avoid double-counting.
-- `large_value_examiner` returns `(0, "")` when Omax address is already an input address (address-reuse case adds no new clustering evidence).
-
-### Algorithm improvements made (vs original paper)
-
-| Function | Change | Reason |
-|---|---|---|
-| `is_wash_trading` | requires `len(outputs) >= 2` | 1-output self-sends are transfers, not wash trading |
-| `detect_wash_trading_pass` | skips `sweep`-flagged txs | sweep is the more specific label |
-| `large_value_examiner` | skips when Omax ∈ input_addresses | address reuse is not new change-address evidence |
-| `_strip_placeholders` | also strips `value == 0` outputs | OP_RETURN / unspendable outputs skew heuristics |
-
-## Output files
-
-| File | Description |
-|---|---|
-| `output/btc_results.json` | Per-tx flags + change addresses + cluster list |
-| `output/btc_btxc_forensix.html` | Self-contained interactive GUI (open in browser) |
-
-## GUI features (rendered HTML)
-
-Transaction View: DAG graph, hover tooltips, flag-type filter checkboxes, address search, neighbour highlight on click, ID range filter, zoom controls, live filter count.
-
-Cluster View: cluster nodes (size ∝ addresses), fund-flow edges toggle, hover tooltips, neighbour highlight, ID range filter, zoom controls.
-
-Both views: `Esc` clears all selections and search.
+1. **Module boundaries:** `mode_a_elliptic` and `mode_b_bitcoin` may import `shared` only; `shared` and `app` import neither mode statically; nothing imports `archive/` or the legacy shim paths (`src.*`, root-level modules). Enforced by `tests/test_architecture.py`.
+2. **Outputs:** Mode A writes only under `outputs/mode_a/`, Mode B only under `outputs/mode_b/`. Never write to the frozen `output/` (checked against its SHA-256 manifest by `tests/test_paths.py`).
+3. **Preservation:** never delete or overwrite datasets, checkpoints or historical results; move obsolete material to `archive/` with `git mv` and a justification. Never run `archive/quarantine/cleanup_artifacts.py`, nor `archive/run_full_elliptic_pipeline.py` with its default `--output-dir`.
+4. **Research bugs** are logged in `docs/RESEARCH_BUG_LOG.md` and fixed only in approved milestones. Never present E1–E6 metrics, Mode B GNN metrics or archived report numbers as results.
+5. **Excluded edits:** the unstaged 178-D bridge in `mode_b_bitcoin/feature_extractor.py` (RB-03) must never be committed; see `archive/patches/`.

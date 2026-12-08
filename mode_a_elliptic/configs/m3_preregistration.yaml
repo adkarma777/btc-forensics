@@ -1,0 +1,74 @@
+# Milestone M3 pre-registration: structural pattern features (165 + 8)
+# ---------------------------------------------------------------------------------------------
+# Written 2026-11-16 and committed BEFORE any M3 model is trained or any M3 test metric exists.
+# Only the training-period exploration (outputs/mode_a/runs/m3_explore_20261116, ts 1-30 labels
+# only) was run before this file. M3 does not modify M1 or M2 or any code they used.
+#
+# DISCLOSURE: a runner smoke test (scratch directory, --allow-uncommitted) trained the SECONDARY
+# configuration RF-8 on the real data before this file was committed and printed its test metrics
+# (PR-AUC ~0.10). No configuration, comparison, hyperparameter or decision rule below was changed
+# after that; no primary configuration was run before the commit.
+#
+# Question: do 8 structural pattern features computed from the edge list (fan-in / sweep-like,
+# fan-out, chain hop and chain length / peeling-chain-like, split-and-rejoin / wash-like proxy,
+# degrees, 2-hop sources; mode_a_elliptic/structural_features.py) improve illicit-transaction
+# detection when added to the Elliptic features? They are shape-based proxies: Elliptic has no
+# addresses or amounts, so they do not detect those patterns. They replace the invalid 13-column
+# bridge (RB-03).
+
+milestone: M3
+feature_module_sha256: f159f77c4a5315f49c8b9c28a332cd3c0717906026042abdd44249717dbac450
+
+frozen_runs:            # M3 never writes inside these
+  - outputs/mode_a/runs/m1_baseline_20261115
+  - outputs/mode_a/runs/m2_tune_20261115
+  - outputs/mode_a/runs/m2_final_20261116
+
+m2:
+  preregistration: mode_a_elliptic/configs/m2_preregistration.yaml
+  preregistration_sha256: 8feb8bee36862ab8991a2f7833f70214567080bc308514faa482eb77861d583e
+  lock_file: mode_a_elliptic/configs/m2_selected_configs.json
+  lock_sha256: 81745af5f9aaffa6277df09e9d6551beaea6bfd4eb591c04ffa61b2b76d4e428
+  final_run: outputs/mode_a/runs/m2_final_20261116     # source of the 165-feature counterparts
+
+protocol:
+  split_scaler_epochs_threshold: "identical to M2 (read from the M2 pre-registration)"
+  feature_transform: >
+    counts are log1p-transformed inside structural_features.py (fixed, not fitted); all 173 columns
+    are then standardised by the M2 scaler procedure (fitted on train nodes, ts <= 30)
+  hyperparameters: >
+    NOT re-tuned. Each M3 configuration uses the locked M2 hyperparameters of its counterpart, so the
+    only difference between the compared runs is the feature set. Limitation: the new features might
+    favour other hyperparameters; this is reported, not exploited.
+  seed_pairing: "the 10 M2 final seeds, so every comparison is seed-paired"
+
+seeds: [42, 123, 456, 789, 2026, 17, 271, 828, 1729, 31415]
+
+configs:                # columns: all = 165 + 8; local+struct = 93 local + 8; struct = the 8 only
+  RF-173:        {kind: rf,     columns: all,          hyperparameters_from: RF-165}
+  HybridGCN-173: {kind: hybrid, columns: all,          hyperparameters_from: HybridGCN-165}   # the 8 join the aggregated (neighbourhood) encoder
+  MLP-101:       {kind: mlp,    columns: local+struct, hyperparameters_from: MLP-93}
+  RF-101:        {kind: rf,     columns: local+struct, hyperparameters_from: RF-93}
+  RF-8:          {kind: rf,     columns: struct,       hyperparameters_from: RF-93}           # strength of the 8 alone
+
+statistics:
+  primary_comparisons:  # (a, b): difference = a - b; confirmatory
+    - [RF-173, RF-165]
+    - [HybridGCN-173, HybridGCN-165]
+    - [MLP-101, MLP-93]
+  metrics: [pr_auc, f1]
+  primary_test: wilcoxon_signed_rank_two_sided_exact   # 10 seed-paired differences
+  multiplicity: holm    # across the 3 primary comparisons, separately per metric
+  alpha: 0.05
+  hierarchical_bootstrap: {n_boot: 2000, seed: 0, resample: [seeds, test_timesteps], ci: 95}
+  secondary_comparisons:  # exploratory, unadjusted
+    - [RF-101, RF-93]
+    - [RF-173, HybridGCN-173]
+    - [RF-8, RF-93]
+  per_timestep: early (35-42) vs late (43-49) windows, evaluation only
+
+decision_rule: >
+  The features are said to "help" a model only if its primary comparison has Holm p < 0.05 on that
+  metric with a positive mean difference. Otherwise the result is reported as "no significant
+  effect", whatever the sign. No claim is made that any feature detects sweeps, peeling chains or
+  wash trading.

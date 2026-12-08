@@ -1,0 +1,166 @@
+# Milestone M11 pre-registration: causal address taint (cross-timestep links through addresses) on
+# leakage-screened inputs
+# ---------------------------------------------------------------------------------------------
+# DRAFT written 2026-12-06. To be committed BEFORE any M11 tuning trial and before any M11 test evaluation.
+#
+# What was looked at before this file (DISCLOSURE):
+#   * All published M1-M10 results, including their TEST results (docs/research/MODE_A_RESULTS_DRAFT.md).
+#     The test period ts 35-49 has been viewed in every earlier milestone: M11 is a confirmatory test on a
+#     PREVIOUSLY VIEWED test period, not a fresh holdout.
+#   * Unit tests on synthetic data only (tests/test_taint_features.py, tests/test_m11.py).
+#   * NO M11 exploration run on the real data: unlike M10, no validation or test score of any taint
+#     feature was computed before this file. The design (columns, horizons, controls) is fixed a priori.
+#
+# Idea. Elliptic tx-tx edges never cross timesteps, but addresses do. A transaction can be related to
+# EARLIER, already-labelled transactions through the addresses it spends from or pays to, and through the
+# multi-input clusters of those addresses. This is what a compliance blacklist uses. M11 tests whether
+# this causal, label-derived information improves on M10's best leakage-screened model.
+#
+# Questions:
+#   (Q1) taint value: does adding the 10 taint columns improve the M10 model, both re-tuned under the
+#        same M11 protocol?  HGB-C51AbTN vs HGB-C51AbN-R
+#   (Q2) label content vs label presence: does the gain need the true illicit/licit identity, or does
+#        "this address has labelled history" suffice?  HGB-C51AbTN vs HGB-C51AbTN-ShufT (labels shuffled
+#        within each timestep: same labelled transactions, same per-timestep counts, identity destroyed)
+#   (Q3) new best: does M11 beat M10's best leakage-screened model as saved?  HGB-C51AbTN vs M10 HGB-C51AbN
+#
+# Input rules.
+#   * Label-free columns: identical to M10 (C51 + the 5 binary M9 address flags + within-timestep
+#     neighbour aggregates; CLAUDE.md invariant 4, exception 3).
+#   * Taint columns are LABEL-DERIVED (CLAUDE.md invariant 4, exception 2). The rule replacing cross-fitting
+#     is stricter than out-of-timestep: a row at timestep t uses only labels of timesteps
+#     s <= min(t - 1, H), never its own timestep (hence never its own label), never a label after H, and
+#     never a test label (H <= 34 always). Unit-tested (own/future/after-H label perturbation, truncation),
+#     checked on the real data by `m11 verify-data` (invented test labels must change no row), and guarded
+#     by a permuted-label leakage gate at test time (below).
+#   * Known asymmetry (disclosed, by design): training rows see labels up to t - 1 (lag 1); test rows at
+#     ts 35-49 see labels up to 34 (lag 1-15), as a deployed system with a frozen label set would. The
+#     threshold-calibration rows (ts 31-34) and every tuning scoring window use the test-like horizon
+#     (last training timestep), so selection and calibration see the same lag structure as the test.
+#   * No M11 number is a 165-feature benchmark result. M11 is a separately labelled stacking-type
+#     experiment on leakage-screened inputs.
+
+milestone: M11
+feature_modules_sha256:
+  address: 70da908cde0ca7ea1433b17ec6d6b8a4f864e40a13ecddf0c302cbe3d2277e01
+  neighbour: 8708b37c0f7924632a7e00069984f40e85a615b9389172840913b6fd40eb114c
+  taint: 8df47f245def015640242649ee1c2ecabaa6fdc50a5983948efa583fc1f33067
+
+address_data_sha256:
+  AddrTx_edgelist.csv: f5f903f752387f66a1bccaeff54e293b2e8470fcddf5eb56b88aa06fd23a8f3b
+  TxAddr_edgelist.csv: 9f5afbdde7bc3d91fb7a4655be55799d6504cd0063ae55a0753a5a41189932b8
+
+frozen_runs:
+  - outputs/mode_a/runs/m1_baseline_20261115
+  - outputs/mode_a/runs/m2_tune_20261115
+  - outputs/mode_a/runs/m2_final_20261116
+  - outputs/mode_a/runs/m9_tune_20261123
+  - outputs/mode_a/runs/m9_final_20261123
+  - outputs/mode_a/runs/m10_tune_20261124
+  - outputs/mode_a/runs/m10_final_20261124
+
+m2:
+  preregistration: mode_a_elliptic/configs/m2_preregistration.yaml
+  preregistration_sha256: 8feb8bee36862ab8991a2f7833f70214567080bc308514faa482eb77861d583e
+
+external_counterparts:     # reused, not retrained (same seeds, same test index)
+  - source: M10
+    run: outputs/mode_a/runs/m10_final_20261124
+    configs: [HGB-C51AbN]
+  - source: M9
+    run: outputs/mode_a/runs/m9_final_20261123
+    configs: [RF-C51A]
+  - source: M2
+    run: outputs/mode_a/runs/m2_final_20261116
+    configs: [RF-165, HybridGCN-165]
+
+protocol:
+  split_threshold: "identical to M2: train ts 1-30, threshold on ts 31-34 (F1-optimal), test ts 35-49"
+  taint_horizons:          # last timestep whose labels the taint columns may read
+    fit_and_threshold: 30  # training rows (each additionally limited to t - 1) and calibration rows ts 31-34
+    test: 34               # test rows ts 35-49 (train + validation labels; never a test label)
+  feature_sets:
+    "C51Ab+N": "M10 set: C51 + 5 binary address flags | in/out degree | mean and max over predecessors | over successors (282 columns)"
+    "C51AbT": "C51 + 5 address flags + 10 taint columns (66 columns, no neighbour aggregates)"
+    "C51AbT+N": "C51 + 5 address flags + 10 taint columns | their within-timestep neighbour aggregates (332 columns)"
+  taint_columns: [in_illicit_any, in_illicit_frac, out_illicit_any, out_illicit_frac, in_licit_frac, out_licit_frac,
+                  in_cluster_illicit, in_cluster_licit, out_cluster_illicit, out_cluster_licit]
+  label_controls:
+    shuffled_taint: "taint built from labels permuted within each timestep <= 34 (numpy default_rng(run seed)); model fitted on true labels"
+    permuted_all: "one global permutation (default_rng(run seed)) of the known labels of ts <= 34, used for fitting, threshold AND taint; test metric on true labels"
+  scaling: "none (tree models)"
+  hgb: "sklearn HistGradientBoostingClassifier, early_stopping=False, random_state=seed"
+  threads: "OMP_NUM_THREADS may differ between lanes; recorded in provenance; verify retrains one seed per config with the lane's thread count"
+  compute: >
+    verify-data, lock and stats run on the laptop. Tuning, final runs and the retrain check run on Kaggle CPU
+    kernels from a git bundle of the committed code, with the Elliptic files and the two Elliptic++ edge lists
+    checked against their SHA-256, and with the pinned requirements.txt versions installed (numpy 2.5.2,
+    scipy 1.18.0, pandas 3.0.5, scikit-learn 1.9.0, PyYAML 6.0.3). Every M11 configuration of one seed runs
+    in the same kernel, so all own comparisons are within one environment. Q3 and the secondary comparisons
+    with M10/M9/M2 use their saved laptop predictions; to measure the environment effect, one Kaggle kernel
+    retrains M10 HGB-C51AbN seed 42 with the committed M10 code and lock and reports the max abs difference
+    from the saved laptop prediction (reported, not a gate).
+
+tuning:
+  n_trials: 20               # trial 0 = the default below (= the M10 default)
+  sampler_seed: 2026
+  seeds: [1001, 1002]
+  windows:                   # rolling origin inside ts 1-34; selection = mean over seeds of the mean over windows; ties -> lower trial
+    - {name: roll_23_26, train: [1, 22], score: [23, 26]}
+    - {name: roll_27_30, train: [1, 26], score: [27, 30]}
+    - {name: val_31_34,  train: [1, 30], score: [31, 34]}
+  taint_horizon_in_window: "last training timestep of the window (scoring rows see no label of the scoring window)"
+
+search_space:              # identical to M10
+  hgb:
+    default: {learning_rate: 0.05, max_iter: 300, max_leaf_nodes: 31, max_depth: 4, min_samples_leaf: 80,
+              l2_regularization: 5.0, max_features: 1.0, class_weight: balanced}
+    params:
+      learning_rate: {log_uniform: [0.02, 0.2]}
+      max_iter: {choices: [150, 300, 600]}
+      max_leaf_nodes: {choices: [15, 31, 63]}
+      max_depth: {choices: [null, 3, 4, 6, 8]}
+      min_samples_leaf: {choices: [20, 40, 80, 160]}
+      l2_regularization: {log_uniform: [0.1, 20.0]}
+      max_features: {choices: [1.0, 0.7, 0.5, 0.3]}
+      class_weight: {choices: [balanced, null]}
+
+seeds: [42, 123, 456, 789, 2026, 17, 271, 828, 1729, 31415]
+
+configs:
+  HGB-C51AbN-R:        {kind: hgb, features: "C51Ab+N",  tuned: true}                    # M10 model, M11 protocol (control)
+  HGB-C51AbT:          {kind: hgb, features: "C51AbT",   tuned: true}                    # secondary: taint without neighbours
+  HGB-C51AbTN:         {kind: hgb, features: "C51AbT+N", tuned: true}                    # the M11 model
+  HGB-C51AbTN-ShufT:   {kind: hgb, features: "C51AbT+N", labels: shuffled_taint, hyperparameters_from: [self, HGB-C51AbTN]}
+  HGB-C51AbTN-PermAll: {kind: hgb, features: "C51AbT+N", labels: permuted_all,   hyperparameters_from: [self, HGB-C51AbTN]}   # leakage gate
+
+statistics:
+  primary_comparisons:       # difference = a - b
+    - [HGB-C51AbTN, HGB-C51AbN-R]        # Q1
+    - [HGB-C51AbTN, HGB-C51AbTN-ShufT]   # Q2
+    - [HGB-C51AbTN, HGB-C51AbN]          # Q3 (M10 saved)
+  metrics: [pr_auc, f1]
+  primary_test: wilcoxon_signed_rank_two_sided_exact
+  multiplicity: holm         # across the 3 primary comparisons, separately per metric
+  alpha: 0.05
+  hierarchical_bootstrap: {n_boot: 2000, seed: 0, resample: [seeds, test_timesteps], ci: 95}
+  leakage_gate: {config: HGB-C51AbTN-PermAll, margin: 0.05}   # pass: mean test PR-AUC < test prevalence + 0.05
+  secondary_comparisons:     # exploratory, unadjusted
+    - [HGB-C51AbTN-ShufT, HGB-C51AbN-R]  # label presence alone
+    - [HGB-C51AbTN, HGB-C51AbT]          # neighbour aggregates given taint
+    - [HGB-C51AbN-R, HGB-C51AbN]         # selection protocol (3 rolling windows vs M10's 2)
+    - [HGB-C51AbTN, RF-C51A]
+    - [HGB-C51AbTN, RF-165]
+    - [HGB-C51AbTN, HybridGCN-165]
+  precision_at_k: [100, 500, 1000]       # descriptive, over the 16,670 labelled test transactions
+  per_timestep: early (35-42) vs late (43-49) windows, evaluation only
+
+decision_rule: >
+  The leakage gate must pass; otherwise no M11 comparison is interpreted and M11 is reported as failed.
+  A primary comparison shows an improvement only if BOTH (a) Holm p < 0.05 with a positive mean
+  difference and (b) the 95% hierarchical-bootstrap CI (resampling seeds and test timesteps) lies above 0;
+  a degradation needs both with the opposite sign; otherwise "no significant effect". Condition (b) is
+  needed because HGB with max_features = 1.0 is deterministic, which can make the seed-level Wilcoxon p
+  carry no evidence on its own. Q1 and Q2 both positive = "causal address taint improves detection, and
+  the gain comes from the label identity, not from label presence". Q1 positive and Q2 not = "the gain is
+  attributable to which addresses have labelled history (dataset construction), not to taint".

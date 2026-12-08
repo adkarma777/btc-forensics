@@ -1,0 +1,131 @@
+# Milestone M10 pre-registration: gradient boosting + within-timestep graph features on
+# leakage-screened inputs
+# ---------------------------------------------------------------------------------------------
+# Written 2026-11-24 and committed BEFORE any M10 tuning trial and before any M10 test evaluation.
+# No M10 model has been scored on the test period (ts 35-49); test labels were masked in memory in
+# every exploration run below.
+#
+# What was looked at before this file (DISCLOSURE; the design was chosen from these VALIDATION results,
+# so the M10 validation numbers are optimistic, the test period is untouched):
+#   * The published M9 results (section 9f of docs/research/MODE_A_RESULTS_DRAFT.md), including the M9
+#     TEST results: RF-C51A test PR-AUC 0.649 was the best leakage-screened model; HybridGCN-C51A
+#     scored 0.892 on validation but 0.293 on test.
+#   * Two exploration rounds (scratch scripts, test labels masked via mask_test_period_labels), scoring
+#     RF and sklearn HistGradientBoosting (HGB) on two windows, inner (train ts 1-26, score
+#     27-30) and official (train 1-30, score 31-34), seeds 1001/1002. Mean validation PR-AUC:
+#       HGB(default-shallow): C51 0.804, C51+A 0.739, C51+N 0.841, C51+Aflags+N 0.840,
+#       C51+rank(A) 0.722, rank(all) 0.750; RF(M9 RF-C51A hp): C51 0.735, C51+A 0.693.
+#     -> design choices: HGB; neighbour aggregates (N); the 5 binary address flags instead of all 16
+#        (the 11 cumulative columns degraded the inner window); per-timestep ranking dropped.
+#   * Unit tests on synthetic data (tests/test_neighbour_features.py, tests/test_m10.py).
+#
+# Questions:
+#   (Q1) Does M10's best leakage-screened model (HGB on C51 + address flags + neighbour features)
+#        beat M9's best leakage-screened model (RF-C51A)?
+#   (Q2) graph value for a tabular model: do within-timestep neighbour aggregates improve HGB on C51?
+#   (Q3) Mode B value on top of the graph features: do the 5 address flags improve HGB-C51+N?
+#   (Q4) learner: does HGB beat the RF on the same 51 screened columns?
+#
+# Input rules: identical to M9 (CLAUDE.md invariant 4, exception 3). Columns come from the screened
+# Elliptic set C51 and the M9 address module only. Neighbour aggregates use the Elliptic tx-tx edges,
+# which are all intra-timestep, so a transaction's aggregates depend only on rows of its own timestep
+# (unit-tested by perturbation and truncation). No label is used to build any feature.
+
+milestone: M10
+feature_modules_sha256:
+  address: 70da908cde0ca7ea1433b17ec6d6b8a4f864e40a13ecddf0c302cbe3d2277e01
+  neighbour: 8708b37c0f7924632a7e00069984f40e85a615b9389172840913b6fd40eb114c
+
+address_data_sha256:
+  AddrTx_edgelist.csv: f5f903f752387f66a1bccaeff54e293b2e8470fcddf5eb56b88aa06fd23a8f3b
+  TxAddr_edgelist.csv: 9f5afbdde7bc3d91fb7a4655be55799d6504cd0063ae55a0753a5a41189932b8
+
+frozen_runs:
+  - outputs/mode_a/runs/m1_baseline_20261115
+  - outputs/mode_a/runs/m2_tune_20261115
+  - outputs/mode_a/runs/m2_final_20261116
+  - outputs/mode_a/runs/m9_tune_20261123
+  - outputs/mode_a/runs/m9_final_20261123
+
+m2:
+  preregistration: mode_a_elliptic/configs/m2_preregistration.yaml
+  preregistration_sha256: 8feb8bee36862ab8991a2f7833f70214567080bc308514faa482eb77861d583e
+
+external_counterparts:     # reused, not retrained (same seeds, same test index)
+  - source: M9
+    run: outputs/mode_a/runs/m9_final_20261123
+    configs: [RF-C51, RF-C51A, FusionGCN-C51A, HybridGCN-C51]
+  - source: M2
+    run: outputs/mode_a/runs/m2_final_20261116
+    configs: [RF-165, HybridGCN-165]
+
+protocol:
+  split_threshold: "identical to M2: train ts 1-30, threshold on ts 31-34 (F1-optimal), test ts 35-49"
+  feature_sets:
+    C51: "the 51 screened Elliptic columns of M9 (indices 0-20, 93-110, 117-128), raw values"
+    "C51+N": "C51 | in/out degree | mean and max of C51 over predecessors | over successors (257 columns)"
+    "C51Ab+N": "C51 + the 5 binary M9 address flags (self_change, one_fresh_output, out_to_input_cluster, sweep, peel_like) | their neighbour aggregates (282 columns)"
+  scaling: "none (tree models are invariant to the M2 standardisation)"
+  hgb: "sklearn HistGradientBoostingClassifier, early_stopping=False (no internal split), random_state=seed"
+  threads: "OMP_NUM_THREADS may differ between lanes; recorded in provenance; the verify step retrains one seed"
+
+tuning:
+  n_trials: 20               # trial 0 = the exploration default below
+  sampler_seed: 2026
+  seeds: [1001, 1002]
+  windows:                   # selection = mean over seeds of the mean over windows; ties -> lower trial
+    - {name: inner_27_30, train: [1, 26], score: [27, 30]}
+    - {name: val_31_34,   train: [1, 30], score: [31, 34]}
+
+search_space:
+  hgb:
+    default: {learning_rate: 0.05, max_iter: 300, max_leaf_nodes: 31, max_depth: 4, min_samples_leaf: 80,
+              l2_regularization: 5.0, max_features: 1.0, class_weight: balanced}
+    params:
+      learning_rate: {log_uniform: [0.02, 0.2]}
+      max_iter: {choices: [150, 300, 600]}
+      max_leaf_nodes: {choices: [15, 31, 63]}
+      max_depth: {choices: [null, 3, 4, 6, 8]}
+      min_samples_leaf: {choices: [20, 40, 80, 160]}
+      l2_regularization: {log_uniform: [0.1, 20.0]}
+      max_features: {choices: [1.0, 0.7, 0.5, 0.3]}
+      class_weight: {choices: [balanced, null]}
+
+seeds: [42, 123, 456, 789, 2026, 17, 271, 828, 1729, 31415]
+
+configs:
+  HGB-C51:      {kind: hgb, features: "C51",     tuned: true}
+  HGB-C51N:     {kind: hgb, features: "C51+N",   tuned: true}
+  HGB-C51AbN:   {kind: hgb, features: "C51Ab+N", tuned: true}     # the M10 model
+  RF-C51N:      {kind: rf,  features: "C51+N",   hyperparameters_from: [mode_a_elliptic/configs/m9_selected_configs.json, RF-C51]}
+
+statistics:
+  primary_comparisons:       # difference = a - b
+    - [HGB-C51AbN, RF-C51A]  # Q1
+    - [HGB-C51N, HGB-C51]    # Q2
+    - [HGB-C51AbN, HGB-C51N] # Q3
+    - [HGB-C51, RF-C51]      # Q4
+  metrics: [pr_auc, f1]
+  primary_test: wilcoxon_signed_rank_two_sided_exact
+  multiplicity: holm         # across the 4 primary comparisons, separately per metric
+  alpha: 0.05
+  hierarchical_bootstrap: {n_boot: 2000, seed: 0, resample: [seeds, test_timesteps], ci: 95}
+  secondary_comparisons:     # exploratory, unadjusted
+    - [RF-C51N, RF-C51]
+    - [HGB-C51N, RF-C51A]
+    - [HGB-C51AbN, FusionGCN-C51A]
+    - [HGB-C51N, HybridGCN-C51]
+    - [HGB-C51AbN, RF-165]
+    - [HGB-C51AbN, HybridGCN-165]
+  per_timestep: early (35-42) vs late (43-49) windows, evaluation only
+
+decision_rule: >
+  A primary comparison shows an improvement only if BOTH (a) Holm p < 0.05 with a positive mean
+  difference and (b) the 95% hierarchical-bootstrap CI (resampling seeds and test timesteps) lies
+  above 0; a degradation needs both with the opposite sign; otherwise "no significant effect".
+  Condition (b) is required because HGB with max_features = 1.0 is deterministic: its 10 seeds can
+  be identical, and between two deterministic models the 10 seed-paired differences would be equal,
+  making the Wilcoxon p (0.002) carry no evidence; the bootstrap over test timesteps still measures
+  the uncertainty. No M10 number is a 165-feature benchmark result; M10 is a separate, clearly
+  labelled experiment on leakage-screened inputs, and the validation numbers are optimistic because
+  the feature design was chosen on validation.

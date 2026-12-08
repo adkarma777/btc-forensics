@@ -1,5 +1,17 @@
 # Generated outputs
+# output/  = legacy results, frozen in place (2026-11-15); no new code writes here
+# outputs/ = new namespaced results: outputs/mode_a/<run_id>/, outputs/mode_b/<run_id>/
 output/
+outputs/
+
+# Large datasets (protected by data/MANIFEST.sha256 and the external backup, not by git)
+data/elliptic_bitcoin_dataset/
+data/ellipticpp/
+*.zip
+# Small datasets/fixtures under data/mode_a/fixtures/ and data/mode_b/ stay tracked.
+
+# Test caches
+.pytest_cache/
 
 # Python cache
 __pycache__/

@@ -1,0 +1,15 @@
+# archive/: preserved, inactive material
+
+Nothing here is imported by active code (enforced by `tests/test_architecture.py`), and `pytest` does not collect it (`pytest.ini`). Everything was moved with `git mv`, so `git log --follow <path>` shows its full history. **Nothing was deleted.** Each entry below gives the justification for archiving it.
+
+| Item | What it is | Why it is archived |
+|---|---|---|
+| `dev_investigation/` | E1–E6 training script (`full_training.py`), pre-training/synthetic validation scripts, checkpoint-inspection and `tmp_*` scripts, adapters/schemas, three investigation reports, and the untracked `SUSPICIOUS_TRANSACTION_DETECTION_AUDIT.md` (moved along with the directory, still untracked) | Ad hoc investigation code. `full_training.py` is not runnable (line 1 is `pip install …`) and its protocol leaks test labels (RB-01). The inspection scripts hard-code the old absolute checkpoint path; the checkpoints now live in `checkpoints/mode_a/historical/` |
+| `run_full_elliptic_pipeline.py` | The pipeline that produced the frozen `output/` | **Scientifically invalid** (RB-03/RB-04): it treats Elliptic edges as UTXO transactions and mixes both modes. Kept for provenance. Still runnable via `python scripts/run_full_elliptic_pipeline.py` (a shim). **WARNING:** its default `--output-dir` is the frozen `output/`, so pass `--output-dir outputs/legacy_run/`. It also needs the uncommitted 178-D bridge edit (see `patches/`) |
+| `check_elliptic.py` | One-off dataset check | Superseded by `python -m app.main mode-a audit-data` |
+| `test_project.py` | Old top-level artifact checks | It asserts on artifacts that were never generated (e.g. `output/ablation_results.json`) and on old paths. It always failed for data reasons; replaced by `tests/test_paths.py`, `tests/test_architecture.py` and `tests/test_app_cli.py` |
+| `project_structure.txt` | Old directory listing | Superseded by `README.md`. Its excluded accidental edit (a trailing space) is still unstaged |
+| `scratch/` | PDF text-extraction one-offs | Ad hoc. `extract_pdf.py` carries the excluded accidental edit `jbn import sys` (unstaged) |
+| `historical_reports/` | `AUDIT_REPORT.md`, `FINAL_VERIFICATION_REPORT.md`, `reports/*.md`, plus verbatim pre-migration copies of `README.md` and `CLAUDE.md` | Historical claims that do not hold up (synthetic-fixture results, "0 failed tests", "court-admissible"; RB-02, RB-12). Preserved unedited as a record; **do not cite them as results** |
+| `patches/` | Working-tree edits excluded from the baseline commit: the invalid 178-D bridge (still unstaged in `mode_b_bitcoin/feature_extractor.py`) and three accidental edits | Kept for recovery and investigation; see `patches/README.md`. The patches name the *pre-migration* paths (`src/feature_extractor.py`, `MODEL_ARCHITECTURE.md`, `project_structure.txt`, `scratch/extract_pdf.py`); apply them with `git apply --directory`, or by hand at the current locations |
+| `quarantine/cleanup_artifacts.py` | Script that recursively deletes all CSV/JSON/NPZ/HTML/TeX files, **including the datasets** | Disabled by an unconditional `sys.exit` guard. **Never run it** |

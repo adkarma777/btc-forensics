@@ -1,0 +1,143 @@
+# Milestone M9 pre-registration: Mode A + Mode B fusion on leakage-screened inputs
+# ---------------------------------------------------------------------------------------------
+# Written 2026-11-23 and committed BEFORE any M9 model is trained on the real data, before any M9
+# tuning trial, and before any M9 label-based exploration.
+#
+# What was looked at before this file (DISCLOSURE):
+#   * Safar et al. (2026), "The enemy of reproducibility is opacity: What's inside the Elliptic
+#     bitcoin dataset (and why it is wrong)", Forensic Science International: Digital Investigation
+#     57, 302124 (full text), and its feature mapping github.com/nesfit/DeanonymizedEllipticBitcoinDataset.
+#     It shows by exact reconstruction that Elliptic local features 23-94 (column indices 21-92) are
+#     aggregates of the participating addresses computed at block 575,059, after the test period
+#     (look-ahead leakage and train/test entity coupling).
+#   * Liang et al. (2026), arXiv:2611.04000 (Elliptic++ wallet features are lifetime summaries;
+#     leakage-resistant recomputation lowers RF illicit F1 from 0.846 to 0.291 on addresses).
+#   * A LABEL-FREE linkage check of the Elliptic++ address-transaction edge lists (m9 verify-data):
+#     99.53% transaction coverage; unique input-address counts are an exact affine function of
+#     Elliptic feature 7 (R^2 = 1.0000) and output counts of feature 15 (R^2 = 0.9996); 100% valid
+#     Base58Check over 20,000 sampled addresses; 99.99% of Elliptic tx-tx edges share an
+#     output -> input address. No label was read.
+#   * LABEL-FREE summary statistics of the 16 address columns over all transactions (mean, non-zero
+#     share, max). No label was read. No column was added, dropped or changed after that look.
+#   * Unit tests on synthetic data only (tests/test_address_features.py, tests/test_m9.py).
+#   * The published M2 results (HybridGCN-165, RF-165), which are the leaky reference.
+#
+# Questions:
+#   (Q1) fusion value: do the 16 causal Mode B address heuristics improve detection beyond the
+#        leakage-screened Elliptic columns, for RF and for the graph model (tri-encoder fusion vs the
+#        dual-encoder HybridGCN on the same screened columns)?
+#   (Q2) is the Mode A + B fusion model better than the strongest tabular model given the same inputs?
+#   (Q3) how much of the M2 performance depends on the columns that Safar et al. identify as
+#        look-ahead / successor / unknown (C51 vs the full 165)?
+#
+# The address columns are label-free, row-aligned and causal (invariant 4, new exception 3; see
+# CLAUDE.md): a transaction at timestep t uses address activity of timesteps < t (and the
+# multi-input clustering at the end of t), observed only inside the Elliptic transactions. Elliptic++
+# labels, wallet features and transaction features are never read. Amount-based heuristics (dust,
+# large-value change) are not computable from the edge lists and are not included.
+
+milestone: M9
+feature_modules_sha256:
+  address: 70da908cde0ca7ea1433b17ec6d6b8a4f864e40a13ecddf0c302cbe3d2277e01
+
+address_data_sha256:      # data/ellipticpp/ (Google Drive release of Elliptic++, files dated 2023-07-26)
+  AddrTx_edgelist.csv: f5f903f752387f66a1bccaeff54e293b2e8470fcddf5eb56b88aa06fd23a8f3b
+  TxAddr_edgelist.csv: 9f5afbdde7bc3d91fb7a4655be55799d6504cd0063ae55a0753a5a41189932b8
+
+linkage_gate:             # m9 verify-data must pass before tuning
+  min_coverage: 0.99
+  min_r2: 0.999
+  min_checksum_valid: 0.999
+  min_tx_edge_consistency: 0.99
+
+frozen_runs:              # M9 never writes inside these
+  - outputs/mode_a/runs/m1_baseline_20261115
+  - outputs/mode_a/runs/m2_tune_20261115
+  - outputs/mode_a/runs/m2_final_20261116
+  - outputs/mode_a/runs/m8_tune_20261122
+  - outputs/mode_a/runs/m8_final_20261122
+
+m2:
+  preregistration: mode_a_elliptic/configs/m2_preregistration.yaml
+  preregistration_sha256: 8feb8bee36862ab8991a2f7833f70214567080bc308514faa482eb77861d583e
+  lock_file: mode_a_elliptic/configs/m2_selected_configs.json
+  lock_sha256: 81745af5f9aaffa6277df09e9d6551beaea6bfd4eb591c04ffa61b2b76d4e428
+
+external_counterparts:    # reused, not retrained (bit-identically reproducible, RB-22)
+  m2_final_run: outputs/mode_a/runs/m2_final_20261116
+  from_m2: [RF-165, HybridGCN-165]
+
+protocol:
+  split_scaler_epochs_threshold: "identical to M2 (read from the M2 pre-registration)"
+  column_sets:
+    C51: "Elliptic column indices 0-20 (local features 2-22, transaction-intrinsic) + 93-110 and 117-128 (predecessor aggregates of known meaning)"
+    A: "the 16 address columns (mode_a_elliptic/address_features.py), appended after the 165 Elliptic columns"
+    excluded: "21-92 (address aggregates at block 575,059: look-ahead), 129-164 (successor aggregates: later activity), 111-116 (unknown meaning)"
+  feature_transform: >
+    address counts are log1p-transformed inside the feature module (fixed, not fitted); all 165 + 16
+    columns are standardised by the M2 scaler procedure (fitted on train nodes, ts <= 30). The first 165
+    scaled columns are asserted equal to the M2 matrix; a configuration then selects its columns.
+  graph: "the Elliptic tx-tx graph with per-period adjacency, exactly as M2 (all edges intra-timestep)"
+  hybrid_gcn: "local encoder = the 21 intrinsic columns; second encoder = all remaining selected columns"
+  fusion_gcn: "models.FusionHybridGCN: encoders 21 intrinsic | 30 predecessor | 16 address; otherwise identical to HybridGCN"
+  tuning: >
+    exactly the M2 protocol, read from the M2 pre-registration: same search space, 20 trials from the
+    same sampler stream (trial 0 = M1 defaults; the lock step verifies every trial against that stream),
+    tuning seeds [1001, 1002], selection = mean validation PR-AUC (ts 31-34), ties -> fewer parameters,
+    lower trial index; ts 35-49 labels set to -1 in memory, no test metric computed.
+  lock: >
+    mode_a_elliptic/configs/m9_selected_configs.json, generated by `m9 lock` and committed before any
+    M9 test evaluation.
+  parallelism: >
+    tuning and final runs may be split across processes by configuration or seed (--lane); this changes
+    wall time only (torch threads fixed by the M2 protocol; each (config, seed) run is deterministic).
+
+seeds: [42, 123, 456, 789, 2026, 17, 271, 828, 1729, 31415]   # the M2 final seeds -> seed-paired comparisons
+
+configs:
+  RF-C51:          {kind: rf,     columns: "C51",   tuned: true}
+  RF-C51A:         {kind: rf,     columns: "C51+A", tuned: true}
+  HybridGCN-C51:   {kind: hybrid, columns: "C51",   tuned: true}
+  HybridGCN-C51A:  {kind: hybrid, columns: "C51+A", tuned: true}     # secondary: dual encoder, A appended
+  FusionGCN-C51A:  {kind: fusion, columns: "C51+A", tuned: true}     # the Mode A + B model
+  RF-A:            {kind: rf,     columns: "A",     hyperparameters_from: RF-165}   # secondary: the 16 alone
+
+statistics:
+  families:               # every pair below is a PRIMARY comparison; difference = a - b
+    fusion_value:         # Q1
+      - [RF-C51A, RF-C51]
+      - [FusionGCN-C51A, HybridGCN-C51]
+    fusion_vs_tabular:    # Q2
+      - [FusionGCN-C51A, RF-C51A]
+    leakage_dependence:   # Q3
+      - [RF-C51, RF-165]
+      - [HybridGCN-C51, HybridGCN-165]
+  primary_comparisons:    # = the union of the families (5)
+    - [RF-C51A, RF-C51]
+    - [FusionGCN-C51A, HybridGCN-C51]
+    - [FusionGCN-C51A, RF-C51A]
+    - [RF-C51, RF-165]
+    - [HybridGCN-C51, HybridGCN-165]
+  metrics: [pr_auc, f1]
+  primary_test: wilcoxon_signed_rank_two_sided_exact   # 10 seed-paired differences
+  multiplicity: holm      # across all 5 primary comparisons, separately per metric
+  alpha: 0.05
+  hierarchical_bootstrap: {n_boot: 2000, seed: 0, resample: [seeds, test_timesteps], ci: 95}
+  secondary_comparisons:  # exploratory, unadjusted
+    - [FusionGCN-C51A, HybridGCN-C51A]   # tri-encoder vs appending A to the dual encoder
+    - [HybridGCN-C51A, HybridGCN-C51]
+    - [RF-A, RF-C51]
+    - [FusionGCN-C51A, HybridGCN-165]
+    - [RF-C51A, RF-165]
+  per_timestep: early (35-42) vs late (43-49) windows, evaluation only
+
+decision_rule: >
+  The address features "help" a model only if its Q1 comparison has Holm p < 0.05 with a positive mean
+  difference on that metric; a significant negative difference is reported as "hurts"; otherwise "no
+  significant effect", whatever the sign. Q2 is answered by its own row. Q3 reports how much the
+  screened models lose against the 165-column M2 models; a significant loss is evidence that M2
+  performance depends on the excluded columns, NOT a proof that every excluded column leaks (some may
+  carry legitimate information). With 10 seeds the smallest exact two-sided Wilcoxon p is 0.00195
+  (Holm x5 = 0.0098), so a significant result needs nearly all seeds to agree in sign.
+  No M9 number is a 165-feature benchmark result; M9 is reported as a separate, clearly labelled
+  experiment. No claim is made that any address column identifies a specific laundering pattern.
