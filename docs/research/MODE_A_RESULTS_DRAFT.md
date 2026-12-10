@@ -906,6 +906,99 @@ Q1 and Q3 are numerically the same comparison. The rolling-origin re-tune select
 - **Test period:** previously viewed in M1–M10, so M11 is confirmatory on a viewed period, not a fresh holdout.
 - **Label lag:** training rows see labels one timestep old; test rows see labels 1–15 timesteps old, by design.
 
+## 9i. M12: causal multi-hop transaction patterns on leakage-screened inputs (forwarding chains)
+
+**Why M12.** Mode B's "suspicious" patterns (peel chains, sweeps, fan-out) were the obvious next features. A label-free count on ts 1–22 showed that in Elliptic they mark **licit** service behaviour: peel-like transactions were 11 illicit vs 5,138 licit, sweeps 12 vs 1,157 and fan-out 0 vs 892. The pattern that does separate the classes is simple forwarding: 1→1 transactions were 1,512 illicit vs 506 licit. M12 therefore centres on causal **forwarding chains** (successive 1→1 hops through freshly paid addresses), keeps the Mode B patterns as descriptive columns, and asks whether multi-hop patterns improve the best leakage-screened model (M11).
+
+**Pattern columns (P, 14 computed, 11 retained; `mode_a_elliptic/pattern_features.py`, label-free).**
+
+- **Forwarding:** 1→1 flag, number of 1→1 hops before the transaction, whether the chain started at a splitting transaction, both-outputs-fresh, and pass-through shares (inputs paid in the same timestep; outputs spent in the same timestep).
+- **Mode B-style:** peel-chain length, fan-out, cluster-merge count, CoinJoin-like flag, 2-hop round trip, and the cluster's sweep share.
+- **Causality** (as M9): every column of a transaction at timestep *t* uses only address activity of timesteps ≤ *t*. Same-timestep cycles are collapsed into strongly connected components before the chain DP.
+- **Tests:** 12 unit tests (hand examples, truncation, row-order, address-name invariance, label-free), plus a real-data truncation gate at cuts 22/30/34 (`m12_verify_data_20261210`, passed).
+- **Column screening** was a label-free rule fixed before exploration: nonzero share in [0.001, 0.999], |r| ≤ 0.95. It dropped `fwd_chain_member` (r = 0.952 with `fwd_chain_len`), `fwd_chain_from_fresh` (r = 0.980 with `fwd_1to1`) and `coinjoin_like` (nonzero share 0.0008).
+- Uses only the two SHA-256-pinned Elliptic++ edge lists (address strings and txIds). No Elliptic++ labels, wallet features or transaction features. Reported under CLAUDE.md invariant 4, exception 3 (combined with M11 taint, exception 2), never as a 165-feature result.
+
+**Protocol.**
+
+- Pre-registration `df81e5f`, committed before any M12 tuning or test run. Exploration read labels of ts ≤ 22 only.
+- Learner, search space, tuning budget, windows and seeds identical to M11.
+- Lock `bccd07d`, committed before any final run. 10 final seeds; decision rule as M11 (Holm p < 0.05 **and** hierarchical-bootstrap CI excluding 0), conditional on the leakage gate.
+- Configurations:
+  - HGB-C51AbTNP: the M12 model, M11 inputs + 11 pattern columns;
+  - HGB-C51AbTN-R: M11 re-tuned under M12;
+  - HGB-C51AbTNF: forwarding columns only;
+  - HGB-C51AbNP: patterns without taint;
+  - HGB-C51AbTNP-ShufP: pattern rows shuffled within each timestep;
+  - HGB-C51AbTNP-PermAll: the leakage gate.
+- Runs: tune `outputs/mode_a/runs/m12_tune_20261210/`, final `m12_final_20261210/`, stats `m12_stats_20261210_193327/`, explainability `m12_explain_20261210_193648/`. All ran on Kaggle CPU kernels from a git bundle (commit checked in-kernel; 18 M12 tests passed in every kernel); stats and explainability ran on the laptop.
+- **Reproducibility:**
+  - same-environment retrain of seed 42: bit-identical for all 6 configurations;
+  - HGB-C51AbTN-R reselected M11's hyperparameters and reproduces the saved M11 test predictions exactly (Δ = 0 on all 10 seeds);
+  - the explainability checkpoint reproduces the saved probabilities to 1.1 × 10⁻¹⁶.
+
+**Validation (selection score, mean PR-AUC over 3 windows):** TN-R 0.9209, TNF 0.9208, TNP 0.9195, NP 0.8554. The patterns added nothing on validation either.
+
+**Leakage gate: PASSED.** With all labels of ts ≤ 34 permuted, mean test PR-AUC is 0.074 (max 0.129), below the limit of 0.115. Disclosed: as in M11, one seed exceeds the limit; the pre-registered criterion is the mean.
+
+**Test results** (ts 35–49, 10 seeds, mean ± SD):
+
+| Model | Columns | F1 | PR-AUC | ROC-AUC | Precision | Recall |
+|---|---|---|---|---|---|---|
+| HGB-C51AbTNP | M11 + 11 patterns | 0.671 ± 0.000 | 0.724 ± 0.000 | 0.933 | 0.809 | 0.573 |
+| HGB-C51AbTN-R (= M11) | C51 + 5 flags + 10 taint + neighbours | 0.657 ± 0.006 | 0.723 ± 0.005 | 0.931 | 0.669 | 0.647 |
+| HGB-C51AbTNF | M11 + 6 forwarding | 0.650 ± 0.011 | 0.722 ± 0.010 | 0.938 | 0.679 | 0.624 |
+| HGB-C51AbTNP-ShufP | as TNP, patterns shuffled | 0.665 ± 0.013 | 0.712 ± 0.002 | 0.928 | 0.748 | 0.599 |
+| HGB-C51AbNP | M10 + 11 patterns | 0.579 ± 0.030 | 0.691 ± 0.008 | 0.920 | 0.516 | 0.674 |
+| HGB-C51AbTNP-PermAll (gate) | permuted labels | 0.124 ± 0.002 | 0.074 ± 0.022 | 0.538 | 0.066 | 0.961 |
+| HGB-C51AbN (M10, saved) | C51 + 5 flags + neighbours | 0.639 | 0.694 | 0.926 | 0.716 | 0.579 |
+| RF-165 (M2, leaky columns) | 165 | 0.773 | 0.791 | 0.934 | 0.828 | 0.726 |
+
+HGB-C51AbTNP has zero seed variance: its selected configuration uses all features per split and no class weights, so HGB is deterministic.
+
+**Primary comparisons** (Holm over 3 per metric):
+
+| Question | a − b | Δ PR-AUC (a better) | Holm p | 95% CI | Δ F1 (a better) | Holm p | 95% CI | Decision |
+|---|---|---|---|---|---|---|---|---|
+| Q1 pattern value | TNP − TN-R | +0.001 (7/10) | 0.98 | [−0.019, +0.020] | +0.013 (10/10) | 0.006 | [−0.028, +0.043] | no significant effect |
+| Q2 information vs columns | TNP − TNP-ShufP | +0.012 (10/10) | 0.006 | [+0.004, +0.025] | +0.006 (7/10) | 0.28 | [−0.008, +0.021] | PR-AUC improvement; F1 n.s. |
+| Q3 new best | TNP − M11 TN | +0.001 (7/10) | 0.98 | [−0.019, +0.020] | +0.013 (10/10) | 0.006 | [−0.028, +0.043] | no significant effect |
+
+Q1 and Q3 are numerically the same comparison, because the re-tuned control reproduces M11. The F1 gain is consistent across seeds (Holm p = 0.006) but not across test timesteps (CI includes 0), so under the rule it is not significant.
+
+**Answers under the pre-registered decision rule.**
+
+- **Q1: no.** Adding the pattern columns does not improve the M11 model (PR-AUC +0.001, CI [−0.019, +0.020]).
+- **Q2: yes, on PR-AUC, but not as a gain.** Real patterns beat shuffled patterns (+0.012, 10/10, CI above 0), so the columns carry transaction-level information. The shuffled model, however, sits *below* the no-pattern model (0.712 vs 0.723). The real patterns only offset the cost of 55 extra columns; they add no net signal over taint and neighbour aggregates. The pre-registered "Q1 and Q2 both positive" conclusion does not apply.
+- **Q3: no.** M11 (PR-AUC 0.723) remains the best leakage-screened model; M12's 0.724 is not significantly different.
+
+**Exploratory (unadjusted).**
+
+- **Forwarding only (TNF):** no different from M11 (PR-AUC −0.001, F1 −0.008).
+- **Patterns without taint (NP) vs M10:** PR-AUC −0.002 (n.s.), F1 −0.061 (1/10 seeds). The patterns do not substitute for taint either.
+- **Operating point:** TNP trades recall for precision (0.809/0.573 vs 0.669/0.647 for M11). P@500 is 0.962 vs 0.946, P@1000 0.666 vs 0.690.
+- **Late window (ts 43–49):** PR-AUC 0.052 vs 0.055. The collapse remains.
+- **Against the leaky benchmark:** still 0.067 PR-AUC below RF-165 (0/10 seeds).
+
+**Explainability** (descriptive, HGB-C51AbTNP seed 42; permutation importance on validation rows ts 31–34, each column permuted with its 4 neighbour aggregates):
+
+- **Importance:** taint block −0.520 PR-AUC; all patterns −0.092; forwarding group −0.067, almost all from `fwd_1to1` (−0.039). Every other pattern column, including chain length, peel chain, fan-out and sweep share, scores ≤ 0.003; the 5 address flags score 0.000. Inside this model the patterns matter mostly through the 1→1 flag. Yet removing them and re-tuning (TN-R) loses nothing, so the same information is also available from C51, taint and neighbours.
+- **Why chains did not help (coverage shift):** in exploration (ts ≤ 22), 93.8% of the 112 labelled transactions with an earlier 1→1 hop were illicit. In the test period, only **39 of 1,083 illicit transactions** have a forwarding chain (all 39 flagged by the model), while 675 are 1→1. Multi-hop forwarding is too rare at test time to move PR-AUC.
+- **Case studies:** 8 correctly flagged illicit test transactions with a forwarding chain (scores 0.993–0.999 vs threshold 0.585). Each has a plain-language description, e.g. "simple 1→1 transfer, hop 2 of a forwarding chain that started from a split; inputs paid and outputs spent within the same timestep". Each also has a JSON causal subgraph (payers up to 2 hops, ts ≤ t, labels shown only for ts ≤ 34) in `cases/*.json`. These describe what the model saw; they are not evidence of wrongdoing.
+
+**Interpretation.**
+
+- On Elliptic, the Mode B "suspicious" patterns characterise licit services (exchanges, payment processors), not illicit actors, so a Mode B-style rule set would mostly flag licit activity here.
+- Forwarding is strongly associated with the illicit class in the training period. But at the transaction level the signal is already captured by M11's inputs, and multi-hop chains almost disappear in the test period.
+- M9–M11 recovered about two thirds of the 0.19 PR-AUC lost by removing the look-ahead columns; M12 adds nothing to that.
+
+**Disclosures.**
+
+- **Leakage gate:** one seed above the limit (mean criterion passed).
+- **Test period:** previously viewed in M1–M11, so M12 is confirmatory on a viewed period.
+- **Exploration:** the decision to centre M12 on forwarding chains came from a label-based count on ts 1–22 (training period only), before pre-registration.
+- **Kaggle dataset:** re-uploaded at the lock commit so the final kernels could check out `bccd07d`. The edge lists were unchanged (SHA-256 checked in-kernel).
+
 ## 10. Discussion
 
 ### What the evidence supports (M1 and M2 agree)
@@ -925,6 +1018,8 @@ Q1 and Q3 are numerically the same comparison. The rolling-origin re-tune select
 13. **The only model that beats RF-165 under a pre-registered test is a label-derived stacking model (M7 T2G), on PR-AUC only (+0.014, 10/10 seeds, CI above 0).** Its controls place the gain in the cross-fitted gradient-boosted tree score: the tree alone beats RF, and removing or rewiring the graph changes nothing detectable. It is a stacking extension, not a 165-feature benchmark result, and it was tested on a previously viewed test period.
 
 14. **On leakage-screened inputs, causal address taint gives the best model (M11).** HGB on C51 + 5 address flags + 10 taint columns + neighbour aggregates reaches test PR-AUC 0.723, against 0.694 for M10 (+0.029, 10/10 seeds, Holm p = 0.006, CI above 0). The gain disappears when the taint is built from labels shuffled within each timestep, so it comes from links to known-illicit activity, not from label presence. M9–M11 together recover about two thirds of the 0.19 PR-AUC lost when the look-ahead columns are removed. RF-165 on the leaky columns stays 0.07 higher, and the ts 43 collapse remains.
+
+15. **Causal multi-hop transaction patterns add nothing on top of taint (M12).** Forwarding chains and Mode B-style patterns (peel, sweep, fan-out, CoinJoin-like, round trips) do not improve M11 (PR-AUC +0.001, CI [−0.019, +0.020]). Real patterns beat within-timestep shuffled ones (+0.012), but only offset the cost of the extra columns. On Elliptic, peel, sweep and fan-out mark licit services, and multi-hop forwarding chains are rare in the test period (39 of 1,083 illicit transactions).
 
 Plausible reasons why the graph adds little, both hypotheses not tested here:
 
@@ -1011,3 +1106,7 @@ It is not a new state-of-the-art detector. M5 shows that this conclusion survive
 | The taint gain comes from label identity, not label presence | ✅ (M11 Q2: vs shuffled-taint control +0.029 PR-AUC, +0.056 F1, both CIs above 0) |
 | Leakage-screened models match the published-feature benchmark | ❌ (best screened 0.723 vs RF-165 0.791) |
 | Address taint fixes the ts 43 collapse | ❌ (M11 late-window PR-AUC 0.055 vs control 0.065) |
+| Causal multi-hop patterns (forwarding chains, peel/sweep/fan-out) improve the best leakage-screened model | ❌ (M12: +0.001 PR-AUC, CI [−0.019, +0.020]) |
+| The M12 pattern columns carry transaction-level information | ✅ PR-AUC only (vs shuffled patterns +0.012, Holm p = 0.006, CI above 0; no net gain over no patterns) |
+| Mode B "suspicious" patterns (peel, sweep, fan-out) indicate illicit activity in Elliptic | ❌ (ts 1–22: peel-like 11 illicit vs 5,138 licit; sweep 12 vs 1,157; fan-out 0 vs 892; descriptive) |
+| 1→1 forwarding is more common among illicit transactions (training period) | ✅ (descriptive: 1,512 illicit vs 506 licit, ts 1–22) |
