@@ -1,0 +1,179 @@
+# Milestone M12 pre-registration: causal, label-free multi-hop transaction patterns (forwarding chains) on
+# leakage-screened inputs
+# ---------------------------------------------------------------------------------------------
+# Written 2026-12-10. To be committed BEFORE any M12 tuning trial and before any M12 test evaluation.
+#
+# What was looked at before this file (DISCLOSURE):
+#   * All published M1-M11 results, including their TEST results. The test period ts 35-49 has been viewed in
+#     every earlier milestone: M12 is a confirmatory test on a PREVIOUSLY VIEWED test period, not a fresh holdout.
+#   * Ad-hoc pattern counts (2026-12-09/10, before any M12 code): label-free prevalence of M9-style shapes on all
+#     timesteps, and the illicit/licit breakdown of shapes on ts 1-22 ONLY. Finding that shaped this design:
+#     in ts 1-22, 1-input -> 1-output transactions are 1,512 illicit vs 506 licit (75% of all illicit), while
+#     peel-like (11 vs 5,138), sweep (12 vs 1,157) and fan-out (0 vs 892) transactions are almost all licit.
+#     The pattern list was therefore centred on forwarding (1 -> 1) chains, with the Mode B shapes kept as
+#     licit / service indicators.
+#   * Phase 2 exploration, run outputs/mode_a/runs/m12_explore_20261210 (`m12 explore`): label-free statistics on
+#     every timestep, the label-free column-retention rule below (fixed in code before its first run), and
+#     labelled statistics on ts 1-22 ONLY (labels of ts > 22 masked before any statistic). ts 1-22 is the training
+#     range of the first tuning window, so no tuning-window score, validation label or test label was consulted.
+#     Notable ts 1-22 numbers: fwd_chain_len > 0 (a 1->1 hop before a 1->1 transaction): 105 illicit / 112;
+#     fwd_root_split: 1,119 / 1,472. Truncation gate on the real data passed at cuts 22, 30, 34.
+#   * NO model was fitted on any pattern column before this file; no validation or test score of any M12
+#     configuration exists.
+#   * Unit tests on synthetic data only (tests/test_pattern_features.py, tests/test_m12.py).
+#
+# Questions:
+#   (Q1) pattern value: does adding the retained pattern columns improve the M11 model, both re-tuned under the
+#        same M12 protocol?  HGB-C51AbTNP vs HGB-C51AbTN-R
+#   (Q2) information vs dimensionality: does the gain need the link between a transaction and ITS patterns?
+#        HGB-C51AbTNP vs HGB-C51AbTNP-ShufP (pattern rows permuted within each timestep: same per-timestep
+#        pattern distribution and column count, transaction link destroyed)
+#   (Q3) new best: does M12 beat M11's best leakage-screened model as saved?  HGB-C51AbTNP vs M11 HGB-C51AbTN
+#
+# Input rules.
+#   * Label-free columns: C51 + the 5 binary M9 address flags + within-timestep neighbour aggregates (M10/M11),
+#     plus the retained M12 pattern columns (mode_a_elliptic/pattern_features.py; CLAUDE.md invariant 4,
+#     exception 3: every column of a transaction at timestep t depends only on transactions of timesteps <= t,
+#     unit-tested by truncation and checked on the real data by `m12 explore` and `m12 verify-data`; source edge
+#     lists SHA-256-pinned below). Pattern columns go through the same neighbour aggregation as every other column.
+#   * Taint columns: unchanged from M11 (label-derived, CLAUDE.md invariant 4, exception 2): a row at timestep t
+#     reads only labels of timesteps <= min(t - 1, H), H = 30 for fit/threshold and 34 for test.
+#   * No M12 number is a 165-feature benchmark result. M12 is a separately labelled experiment on
+#     leakage-screened inputs.
+
+milestone: M12
+feature_modules_sha256:
+  address: 70da908cde0ca7ea1433b17ec6d6b8a4f864e40a13ecddf0c302cbe3d2277e01
+  neighbour: 8708b37c0f7924632a7e00069984f40e85a615b9389172840913b6fd40eb114c
+  taint: 8df47f245def015640242649ee1c2ecabaa6fdc50a5983948efa583fc1f33067
+  pattern: 11460a8f5b553accc0d727bed21bdae250bae5e56094d108ed91908ddeb740e7
+
+address_data_sha256:
+  AddrTx_edgelist.csv: f5f903f752387f66a1bccaeff54e293b2e8470fcddf5eb56b88aa06fd23a8f3b
+  TxAddr_edgelist.csv: 9f5afbdde7bc3d91fb7a4655be55799d6504cd0063ae55a0753a5a41189932b8
+
+frozen_runs:
+  - outputs/mode_a/runs/m1_baseline_20261115
+  - outputs/mode_a/runs/m2_tune_20261115
+  - outputs/mode_a/runs/m2_final_20261116
+  - outputs/mode_a/runs/m9_tune_20261123
+  - outputs/mode_a/runs/m9_final_20261123
+  - outputs/mode_a/runs/m10_tune_20261124
+  - outputs/mode_a/runs/m10_final_20261124
+  - outputs/mode_a/runs/m11_tune_20261207
+  - outputs/mode_a/runs/m11_final_20261208
+  - outputs/mode_a/runs/m12_explore_20261210
+
+m2:
+  preregistration: mode_a_elliptic/configs/m2_preregistration.yaml
+  preregistration_sha256: 8feb8bee36862ab8991a2f7833f70214567080bc308514faa482eb77861d583e
+
+external_counterparts:     # reused, not retrained (same seeds, same test index)
+  - source: M11
+    run: outputs/mode_a/runs/m11_final_20261208
+    configs: [HGB-C51AbTN]
+  - source: M10
+    run: outputs/mode_a/runs/m10_final_20261124
+    configs: [HGB-C51AbN]
+  - source: M2
+    run: outputs/mode_a/runs/m2_final_20261116
+    configs: [RF-165]
+
+protocol:
+  split_threshold: "identical to M2: train ts 1-30, threshold on ts 31-34 (F1-optimal), test ts 35-49"
+  taint_horizons:          # last timestep whose labels the taint columns may read (unchanged from M11)
+    fit_and_threshold: 30
+    test: 34
+  pattern_columns:         # retained by the Phase 2 label-free rule (m12_explore_20261210); fixed for M12
+    [fwd_1to1, fwd_chain_len, fwd_root_split, both_outputs_fresh, pass_through_in, pass_through_out,
+     peel_chain_len, fan_out, cluster_merge_count, round_trip_2, cluster_sweep_share]
+  pattern_retention_rule: >
+    computed on all 203,769 transactions without labels: drop a column whose non-zero share is < 0.001 or > 0.999,
+    or whose |Pearson r| >= 0.95 with a reference column (5 M9 address flags, 51 C51 columns, tx-graph in/out
+    degree) or with an earlier retained pattern column. Dropped: fwd_chain_member (r = 0.952 with fwd_chain_len),
+    fwd_chain_from_fresh (r = 0.980 with fwd_1to1), coinjoin_like (non-zero share 0.00081).
+  forwarding_group: [fwd_1to1, fwd_chain_len, fwd_root_split, both_outputs_fresh, pass_through_in, pass_through_out]
+  pattern_thresholds: {chain_cap: 50, fan_out_min_out: 5, round_trip_hop_cap: 16}
+  feature_sets:
+    "C51AbT+N":  "M11 set: C51 + 5 address flags + 10 taint columns | neighbour aggregates (332 columns)"
+    "C51AbTP+N": "M11 set + 11 pattern columns | neighbour aggregates (387 columns)"
+    "C51AbTF+N": "M11 set + 6 forwarding-group columns | neighbour aggregates (362 columns)"
+    "C51AbP+N":  "C51 + 5 address flags + 11 pattern columns | neighbour aggregates (337 columns; no taint)"
+  controls:
+    shuffled_patterns: "pattern rows permuted within each timestep (numpy default_rng(run seed)), all timesteps, before neighbour aggregation; model fitted on true labels"
+    permuted_all: "as M11: one global permutation (default_rng(run seed)) of the known labels of ts <= 34, used for fitting, threshold AND taint; test metric on true labels"
+  scaling: "none (tree models)"
+  hgb: "sklearn HistGradientBoostingClassifier, early_stopping=False, random_state=seed"
+  threads: "OMP_NUM_THREADS may differ between lanes; recorded in provenance; verify retrains seed 42 per lane with the lane's thread count"
+  compute: >
+    explore, verify-data, lock and stats run on the laptop. Tuning, final runs and the retrain check run on Kaggle
+    CPU kernels from a git bundle of the committed code, with the Elliptic files and the two Elliptic++ edge lists
+    checked against their SHA-256, and with the pinned requirements.txt versions (numpy 2.5.2, scipy 1.18.0,
+    pandas 3.0.5, scikit-learn 1.9.0, PyYAML 6.0.3), as in M11. Every M12 configuration of one seed runs in the same
+    kernel. Q3 uses M11's saved predictions, which were also produced on Kaggle CPU kernels with the same pins.
+
+tuning:
+  n_trials: 20               # trial 0 = the default below (= the M10/M11 default)
+  sampler_seed: 2026
+  seeds: [1001, 1002]
+  windows:                   # identical to M11; ts 1-22 (the only labels used in Phase 2) is window 1's training range
+    - {name: roll_23_26, train: [1, 22], score: [23, 26]}
+    - {name: roll_27_30, train: [1, 26], score: [27, 30]}
+    - {name: val_31_34,  train: [1, 30], score: [31, 34]}
+  taint_horizon_in_window: "last training timestep of the window"
+
+search_space:              # identical to M10 / M11
+  hgb:
+    default: {learning_rate: 0.05, max_iter: 300, max_leaf_nodes: 31, max_depth: 4, min_samples_leaf: 80,
+              l2_regularization: 5.0, max_features: 1.0, class_weight: balanced}
+    params:
+      learning_rate: {log_uniform: [0.02, 0.2]}
+      max_iter: {choices: [150, 300, 600]}
+      max_leaf_nodes: {choices: [15, 31, 63]}
+      max_depth: {choices: [null, 3, 4, 6, 8]}
+      min_samples_leaf: {choices: [20, 40, 80, 160]}
+      l2_regularization: {log_uniform: [0.1, 20.0]}
+      max_features: {choices: [1.0, 0.7, 0.5, 0.3]}
+      class_weight: {choices: [balanced, null]}
+
+seeds: [42, 123, 456, 789, 2026, 17, 271, 828, 1729, 31415]
+
+configs:
+  HGB-C51AbTN-R:        {kind: hgb, features: "C51AbT+N",  tuned: true}       # M11 model, M12 protocol (control)
+  HGB-C51AbTNP:         {kind: hgb, features: "C51AbTP+N", tuned: true}       # the M12 model
+  HGB-C51AbTNF:         {kind: hgb, features: "C51AbTF+N", tuned: true}       # secondary: forwarding group only
+  HGB-C51AbNP:          {kind: hgb, features: "C51AbP+N",  tuned: true}       # secondary: patterns without taint
+  HGB-C51AbTNP-ShufP:   {kind: hgb, features: "C51AbTP+N", labels: shuffled_patterns, hyperparameters_from: [self, HGB-C51AbTNP]}
+  HGB-C51AbTNP-PermAll: {kind: hgb, features: "C51AbTP+N", labels: permuted_all,      hyperparameters_from: [self, HGB-C51AbTNP]}   # leakage gate
+
+statistics:
+  primary_comparisons:       # difference = a - b
+    - [HGB-C51AbTNP, HGB-C51AbTN-R]        # Q1
+    - [HGB-C51AbTNP, HGB-C51AbTNP-ShufP]   # Q2
+    - [HGB-C51AbTNP, HGB-C51AbTN]          # Q3 (M11 saved)
+  metrics: [pr_auc, f1]
+  primary_test: wilcoxon_signed_rank_two_sided_exact
+  multiplicity: holm         # across the 3 primary comparisons, separately per metric
+  alpha: 0.05
+  hierarchical_bootstrap: {n_boot: 2000, seed: 0, resample: [seeds, test_timesteps], ci: 95}
+  leakage_gate: {config: HGB-C51AbTNP-PermAll, margin: 0.05}   # pass: mean test PR-AUC < test prevalence + 0.05
+  secondary_comparisons:     # exploratory, unadjusted
+    - [HGB-C51AbTNF, HGB-C51AbTN-R]        # forwarding group alone
+    - [HGB-C51AbTNP, HGB-C51AbTNF]         # what the licit-indicator group adds
+    - [HGB-C51AbNP, HGB-C51AbN]            # patterns without taint vs M10 saved
+    - [HGB-C51AbTN-R, HGB-C51AbTN]         # same model, M12 vs M11 run (environment / protocol)
+    - [HGB-C51AbTNP, RF-165]
+  precision_at_k: [100, 500, 1000]       # descriptive, over the 16,670 labelled test transactions
+  per_timestep: early (35-42) vs late (43-49) windows, evaluation only
+
+explainability:              # Phase 6, descriptive only, after the stats; never used for selection
+  importance: "permutation importance of each pattern column (and its neighbour aggregates jointly) for HGB-C51AbTNP seed 42, on the VALIDATION rows ts 31-34"
+  case_studies: "5-10 correctly flagged test transactions with a non-zero forwarding column; plain-language pattern explanation and JSON export of the local address-transaction subgraph"
+
+decision_rule: >
+  The leakage gate must pass; otherwise no M12 comparison is interpreted and M12 is reported as failed.
+  A primary comparison shows an improvement only if BOTH (a) Holm p < 0.05 with a positive mean difference and
+  (b) the 95% hierarchical-bootstrap CI (resampling seeds and test timesteps) lies above 0; a degradation needs
+  both with the opposite sign; otherwise "no significant effect". Q1 and Q2 both positive = "causal multi-hop
+  patterns improve detection, and the gain comes from the patterns of each transaction, not from added columns".
+  Q1 positive and Q2 not = "the gain is not attributable to the transaction-level pattern information".
