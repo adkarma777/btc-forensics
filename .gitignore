@@ -20,3 +20,6 @@ __pycache__/
 
 # Claude Code internal
 .claude/
+
+# Elliptic++ GitHub repo download (LFS pointers / full 2 GB release); data used by M9-M12 lives in data/ellipticpp/
+EllipticPlusPlus-main/
