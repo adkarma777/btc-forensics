@@ -1,0 +1,100 @@
+{
+  "preregistration_sha256": "269c3ecb4fec75556009258cb748fe65d88cf02edee44ca2719e8c6bf11ec316",
+  "tune_dir": "outputs/mode_a/runs/m12_tune_20261210",
+  "sampler_float_rtol": 1e-12,
+  "selection_metric": "mean over tuning seeds of mean validation PR-AUC over the windows roll_23_26, roll_27_30, val_31_34",
+  "tie_break": "lower trial index",
+  "configs": {
+    "HGB-C51AbTN-R": {
+      "trial": 1,
+      "hyperparameters": {
+        "learning_rate": 0.033141764776896156,
+        "max_iter": 600,
+        "max_leaf_nodes": 15,
+        "max_depth": 8,
+        "min_samples_leaf": 20,
+        "l2_regularization": 0.11100939169339194,
+        "max_features": 0.7,
+        "class_weight": "balanced"
+      },
+      "selection_score": 0.9208760624939158,
+      "val_pr_auc_windows": {
+        "roll_23_26": 0.7984667827671491,
+        "roll_27_30": 0.9766825052623864,
+        "val_31_34": 0.9874788994522121
+      },
+      "default_selection_score": 0.9121337598160953,
+      "rank_of_default": 15
+    },
+    "HGB-C51AbTNP": {
+      "trial": 13,
+      "hyperparameters": {
+        "learning_rate": 0.022170458250256816,
+        "max_iter": 600,
+        "max_leaf_nodes": 15,
+        "max_depth": null,
+        "min_samples_leaf": 20,
+        "l2_regularization": 0.7740900029831067,
+        "max_features": 1.0,
+        "class_weight": null
+      },
+      "selection_score": 0.9195322610411103,
+      "val_pr_auc_windows": {
+        "roll_23_26": 0.7936045700812588,
+        "roll_27_30": 0.9784467475481186,
+        "val_31_34": 0.9865454654939535
+      },
+      "default_selection_score": 0.9106833792351002,
+      "rank_of_default": 16
+    },
+    "HGB-C51AbTNF": {
+      "trial": 8,
+      "hyperparameters": {
+        "learning_rate": 0.0778471546074652,
+        "max_iter": 300,
+        "max_leaf_nodes": 15,
+        "max_depth": null,
+        "min_samples_leaf": 20,
+        "l2_regularization": 0.15871698398029943,
+        "max_features": 0.3,
+        "class_weight": "balanced"
+      },
+      "selection_score": 0.9208219378536056,
+      "val_pr_auc_windows": {
+        "roll_23_26": 0.7972084713745007,
+        "roll_27_30": 0.9778753574993678,
+        "val_31_34": 0.9873819846869484
+      },
+      "default_selection_score": 0.9107441396079657,
+      "rank_of_default": 15
+    },
+    "HGB-C51AbNP": {
+      "trial": 14,
+      "hyperparameters": {
+        "learning_rate": 0.10226099537358423,
+        "max_iter": 300,
+        "max_leaf_nodes": 31,
+        "max_depth": 8,
+        "min_samples_leaf": 160,
+        "l2_regularization": 0.17621271806514935,
+        "max_features": 0.7,
+        "class_weight": "balanced"
+      },
+      "selection_score": 0.8553826564406563,
+      "val_pr_auc_windows": {
+        "roll_23_26": 0.7366637791653744,
+        "roll_27_30": 0.915537459993615,
+        "val_31_34": 0.9139467301629793
+      },
+      "default_selection_score": 0.8154840255824206,
+      "rank_of_default": 14
+    }
+  },
+  "trials_sha256": {
+    "HGB-C51AbTN-R": "836a2db68778974805336e6ce7f3abd7cc329f4ee2091506974243ed2f7b1d55",
+    "HGB-C51AbTNP": "f6c06d3d7a742a467f8dd255f1b205fef78624523280164620ed0d5de7540eda",
+    "HGB-C51AbTNF": "f48676909cf0137698221711dd816575ac05d5c6f20a8caba87ce7fb948d9638",
+    "HGB-C51AbNP": "e4a80e135f26fba11b228f4e39d694888a2f74ad5b815ccc16428a591a63af71"
+  },
+  "test_overrides_used": false
+}
