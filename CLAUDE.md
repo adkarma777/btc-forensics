@@ -46,6 +46,7 @@ mode_a_elliptic/                 config.py + configs/default.yaml, data_loader.p
                                  neighbour_features.py + m10/ (M10 gradient boosting + graph features),
                                  taint_features.py + m11/ (M11 causal address taint, label-derived),
                                  pattern_features.py + m12/ (M12 causal multi-hop patterns, label-free)
+                                 m13/ (M13 rolling retraining with a label delay: second evaluation protocol)
 mode_b_bitcoin/                  tangle_heuristic_mapper.py, dust_attack.py, hybrid_feature_extractor.py,
                                  feature_extractor.py, tangle_renderer.py (D3.js), main.py,
                                  generate_presentation_dataset.py, experimental/train_npz.py, tests/
@@ -68,6 +69,7 @@ archive/                         inactive, preserved material (archive/README.md
    - Train: Timesteps 1–30.
    - Validation: Timesteps 31–34 (Used *exclusively* for hyperparameter tuning & threshold calibration).
    - Test: Timesteps 35–49 (Zero lookahead; evaluated with fixed threshold $T^*$).
+   - Exception 4 (rolling-retraining protocol, M13): a pre-registered SECOND evaluation protocol may score test timestep t with a model refitted on labels of timesteps ≤ t − d (label delay d ≥ 1; fit ≤ H − 4, threshold H − 3..H, H = t − d). Every label of a timestep > H must be masked before any feature, fit or threshold (unit-tested by label perturbation), hyperparameters stay those locked on ts ≤ 34, and results are reported next to, never instead of, the fixed split. Currently `mode_a_elliptic/m13/`.
 2. **Preprocessing Anti-Leakage:**
    - Feature scalers (`StandardScaler`) must be fitted *strictly* on training period nodes ($t \le 30$).
 3. **Layer Normalization vs Batch Normalization:**

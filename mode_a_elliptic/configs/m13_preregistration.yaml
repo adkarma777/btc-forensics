@@ -1,0 +1,163 @@
+# Milestone M13 pre-registration: rolling retraining with a label delay (deployment-realism protocol).
+#
+# Committed BEFORE any M13 model is fitted on real data and before any M13 test metric exists.
+#
+# Disclosure (what was already known when this file was written):
+#   * M11 (HGB-C51AbTN: C51 + 5 address flags + 10 causal taint columns + within-timestep neighbour aggregates)
+#     is the best leakage-screened model: test PR-AUC 0.723, F1 0.657 (outputs/mode_a/runs/m11_final_20261208).
+#     M12 (pattern features) did not improve it. Its PR-AUC is 0.848 on ts 35-42 and 0.055 on ts 43-49, under a
+#     fixed model trained once on ts 1-30 with labels up to ts 34.
+#   * Per-timestep test support (labelled / illicit) is known from earlier milestones:
+#     35:1341/182 36:1708/33 37:498/40 38:756/111 39:1183/81 40:1211/112 41:1132/116 42:2154/239
+#     43:1370/24 44:1591/24 45:1221/5 46:712/2 47:846/22 48:471/36 49:476/56.
+#   * No rolling-retraining model has been fitted on real data; no M13 metric of any kind has been computed.
+#   * The test period was viewed in M1-M12; M13 is confirmatory on a viewed period, not a fresh holdout.
+#   * Variant B (ROLL-TN-d1-Full, refit on all labels <= H) was added before this commit, at the user's choice,
+#     after noting that the H-4 fit window delays post-shift labels by 4 extra timesteps. Still no M13 fit or metric.
+#
+# Protocol in one paragraph. The fixed split (train 1-30, threshold 31-34, test 35-49) stays the main benchmark.
+# M13 adds a SECOND evaluation protocol, as a deployed system would run: the prediction for test timestep t
+# comes from a model refitted when the labels of ts <= H = t - d are known (label delay d >= 1). Each refit
+# mirrors the M11 structure shifted to horizon H: fit on labelled rows ts <= H - 4, F1-optimal threshold on
+# labelled rows ts H-3..H, taint horizon H - 4 for fit/threshold rows and H for the predicted rows. At H = 34
+# this is exactly the M11 model (reproducibility check). No label of a timestep > H is passed to anything
+# that produces a prediction for timestep t = H + d (unit-tested by label perturbation). Hyperparameters are
+# NOT re-tuned: they are M11's locked hyperparameters (selected on ts <= 34 only), so M13 has no tuning phase.
+#
+# Questions:
+#   (Q1) retraining value: does rolling retraining with a one-timestep label delay improve the fixed M11 model
+#        over the whole test period?                     ROLL-TN-d1 vs FIX-TN, ts 35-49
+#   (Q2) the late collapse: does it improve the late window (after the ts 43 shift)?
+#                                                          ROLL-TN-d1 vs FIX-TN, ts 43-49
+#   (Q3) mechanism: does fresher taint alone (the fixed M11 model, but test rows read labels up to t - 1)
+#        improve the fixed model?                        FRESH-T vs FIX-TN, ts 35-49
+#
+# CLAUDE.md invariant 1 (test labels never used) is relaxed ONLY inside this protocol, by "Exception 4" added in
+# the same commit: test-period labels of ts <= t - d may train / calibrate / taint the model that scores
+# timestep t. Results are reported next to, never instead of, the fixed-split results.
+
+milestone: M13
+
+feature_modules_sha256:      # unchanged from M11
+  address: 70da908cde0ca7ea1433b17ec6d6b8a4f864e40a13ecddf0c302cbe3d2277e01
+  neighbour: 8708b37c0f7924632a7e00069984f40e85a615b9389172840913b6fd40eb114c
+  taint: 8df47f245def015640242649ee1c2ecabaa6fdc50a5983948efa583fc1f33067
+
+address_data_sha256:
+  AddrTx_edgelist.csv: f5f903f752387f66a1bccaeff54e293b2e8470fcddf5eb56b88aa06fd23a8f3b
+  TxAddr_edgelist.csv: 9f5afbdde7bc3d91fb7a4655be55799d6504cd0063ae55a0753a5a41189932b8
+
+frozen_runs:
+  - outputs/mode_a/runs/m1_baseline_20261115
+  - outputs/mode_a/runs/m2_tune_20261115
+  - outputs/mode_a/runs/m2_final_20261116
+  - outputs/mode_a/runs/m9_tune_20261123
+  - outputs/mode_a/runs/m9_final_20261123
+  - outputs/mode_a/runs/m10_tune_20261124
+  - outputs/mode_a/runs/m10_final_20261124
+  - outputs/mode_a/runs/m11_tune_20261207
+  - outputs/mode_a/runs/m11_final_20261208
+  - outputs/mode_a/runs/m12_explore_20261210
+  - outputs/mode_a/runs/m12_tune_20261210
+  - outputs/mode_a/runs/m12_final_20261210
+
+m2:
+  preregistration: mode_a_elliptic/configs/m2_preregistration.yaml
+  preregistration_sha256: 8feb8bee36862ab8991a2f7833f70214567080bc308514faa482eb77861d583e
+
+hyperparameters:             # locked earlier, never re-tuned here
+  lock: mode_a_elliptic/configs/m11_selected_configs.json
+  lock_sha256: 02cdbe5ddcab4079a0838bf103f167dc14258933eb098a537d139ca59a3df805
+  TN: HGB-C51AbTN            # the M11 model
+  AbN: HGB-C51AbN-R          # M10 model re-tuned under the M11 protocol (= M10's trial 15)
+
+external_counterparts:       # reused, not retrained (same seeds, same test index)
+  - source: M11
+    run: outputs/mode_a/runs/m11_final_20261208
+    configs: [HGB-C51AbTN]
+  - source: M2
+    run: outputs/mode_a/runs/m2_final_20261116
+    configs: [RF-165]
+
+protocol:
+  fixed_split: "M2/M11: train ts 1-30, threshold ts 31-34, test ts 35-49 (the main benchmark, unchanged)"
+  refit_at_horizon_H:
+    labels_visible: "only labels of ts <= H (every other label set to unknown before any feature, fit or threshold)"
+    fit_rows: "labelled rows with ts <= H - 4"
+    threshold_rows: "labelled rows with ts H-3 .. H (F1-optimal threshold, shared.evaluate.find_optimal_threshold)"
+    taint_horizon_fit_and_threshold: "H - 4"
+    taint_horizon_predicted_rows: "H (each row additionally limited to t - 1 by the taint module)"
+    predicted_rows: "labelled test rows ts 35-49 with ts > H"
+  families:                  # one model per (family, H, seed)
+    TN:      {hyperparameters: TN,  features: "C51AbT+N", labels: true,         horizons: [27, 48]}
+    AbN:     {hyperparameters: AbN, features: "C51Ab+N",  labels: true,         horizons: [34, 48]}
+    TN-Perm: {hyperparameters: TN,  features: "C51AbT+N", labels: permuted_all, horizons: [34, 48]}
+    TN-Full: {hyperparameters: TN,  features: "C51AbT+N", labels: true,         horizons: [34, 48]}
+  full_refit: >
+    TN-Full (variant B, secondary): computed in the same job as TN at H. The threshold is the TN refit's
+    (fit ts <= H-4, threshold ts H-3..H); the model is then refitted on ALL labelled rows ts <= H (taint horizon H,
+    each row limited to t - 1) and scores the predicted rows with that threshold. It lets post-shift labels
+    enter training d timesteps later instead of d + 4, at the cost of a threshold chosen on a model that did not
+    train on the threshold rows.
+  fresh_taint: "the TN model at H = 34, scoring test rows with taint horizon 48 (each row reads labels <= t - 1)"
+  permuted_all: "at each H: one global permutation (numpy default_rng(run seed)) of the visible labels of ts <= H, used for fitting, threshold AND taint; metrics on true labels"
+  hgb: "sklearn HistGradientBoostingClassifier, early_stopping=False, random_state=seed"
+  compute: >
+    verify-data and stats run on the laptop. Final runs and the retrain check run on Kaggle CPU kernels
+    from a git bundle of the committed code (commit checked in-kernel), with the Elliptic files and the two
+    Elliptic++ edge lists checked against their SHA-256 and the pinned requirements.txt versions installed.
+    Every family and horizon of one seed runs in the same kernel. Lanes split by seed.
+
+configs:                     # assembled from the per-horizon predictions; prediction for row at t from H(t)
+  FIX-TN:          {family: TN,      horizon: "34 for every t"}           # = M11 (reproducibility check)
+  ROLL-TN-d1:      {family: TN,      horizon: "t - 1"}                    # the M13 model
+  ROLL-TN-d2:      {family: TN,      horizon: "t - 2"}
+  ROLL-TN-d4:      {family: TN,      horizon: "t - 4"}
+  ROLL-TN-d8:      {family: TN,      horizon: "t - 8"}
+  FRESH-T:         {family: TN,      horizon: "34 for every t", test_taint_horizon: 48}
+  ROLL-AbN-d1:     {family: AbN,     horizon: "t - 1"}
+  ROLL-TN-d1-PermAll: {family: TN-Perm, horizon: "t - 1"}                # leakage gate
+  ROLL-TN-d1-Full: {family: TN-Full, horizon: "t - 1"}                   # variant B (secondary)
+
+seeds: [42, 123, 456, 789, 2026, 17, 271, 828, 1729, 31415]
+
+statistics:
+  metrics: [pr_auc, f1]       # pooled over the window's labelled test rows; F1 uses each row's own threshold
+  windows: {all: [35, 49], early: [35, 42], late: [43, 49]}
+  primary_comparisons:        # [a, b, window]; difference = a - b
+    - [ROLL-TN-d1, FIX-TN, all]     # Q1
+    - [ROLL-TN-d1, FIX-TN, late]    # Q2
+    - [FRESH-T, FIX-TN, all]        # Q3
+  primary_test: wilcoxon_signed_rank_two_sided_exact
+  multiplicity: holm          # across the 3 primary comparisons, separately per metric
+  alpha: 0.05
+  hierarchical_bootstrap: {n_boot: 2000, seed: 0, resample: [seeds, test_timesteps_of_the_window], ci: 95}
+  leakage_gate: {config: ROLL-TN-d1-PermAll, window: all, margin: 0.05}   # pass: mean PR-AUC < prevalence + 0.05
+  secondary_comparisons:      # exploratory, unadjusted
+    - [ROLL-TN-d1, FIX-TN, early]
+    - [ROLL-TN-d2, FIX-TN, all]
+    - [ROLL-TN-d4, FIX-TN, all]
+    - [ROLL-TN-d8, FIX-TN, all]
+    - [ROLL-TN-d1, FRESH-T, all]      # retraining beyond fresher taint
+    - [ROLL-TN-d1, ROLL-AbN-d1, all]  # taint under rolling retraining
+    - [ROLL-TN-d1, RF-165, all]
+    - [ROLL-TN-d1-Full, FIX-TN, all]       # variant B
+    - [ROLL-TN-d1-Full, FIX-TN, late]
+    - [ROLL-TN-d1-Full, ROLL-TN-d1, all]
+    - [ROLL-TN-d1-Full, ROLL-TN-d1, late]
+  descriptive:
+    - "per-timestep PR-AUC and F1 for every config"
+    - "macro mean of per-timestep PR-AUC (each timestep weighted equally) for every config and window"
+    - "staleness curve: mean per-timestep PR-AUC of the TN family at delay d = 1..8 (every t in 35-49 has H = t - d >= 27)"
+    - "precision@k (100, 500, 1000) over the labelled test rows"
+    - "reproducibility: max |FIX-TN - saved M11 HGB-C51AbTN| test probability per seed (expected 0)"
+  precision_at_k: [100, 500, 1000]
+
+decision_rule: >
+  The leakage gate must pass; otherwise no M13 comparison is interpreted and M13 is reported as failed.
+  A primary comparison shows an improvement only if BOTH (a) Holm p < 0.05 with a positive mean difference
+  and (b) the 95% hierarchical-bootstrap CI (resampling seeds and the window's test timesteps) lies above 0;
+  a degradation needs both with the opposite sign; otherwise "no significant effect". Q1 positive and Q3 not
+  = "the gain needs a refitted model, not only fresher taint". Q3 positive = "fresher labels help even
+  without refitting". Pooled PR-AUC mixes scores of different refits; the macro per-timestep PR-AUC is
+  reported next to it, descriptively.
