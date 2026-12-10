@@ -14,6 +14,10 @@
 #   * The test period was viewed in M1-M12; M13 is confirmatory on a viewed period, not a fresh holdout.
 #   * Variant B (ROLL-TN-d1-Full, refit on all labels <= H) was added before this commit, at the user's choice,
 #     after noting that the H-4 fit window delays post-shift labels by 4 extra timesteps. Still no M13 fit or metric.
+#   * Amendment after commit 97caaed, before any fit: the first Kaggle launch stopped in the pre-run tests because
+#     the pinned M11 lock hash was taken from the laptop's CRLF checkout, while Kaggle's Linux checkout of the same
+#     blob is LF. The lock hash is now taken with CRLF normalised to LF (m13/run.py sha256_lf). Nothing else changed;
+#     no model had been fitted and no metric computed (the kernels stop before fitting when a test fails).
 #
 # Protocol in one paragraph. The fixed split (train 1-30, threshold 31-34, test 35-49) stays the main benchmark.
 # M13 adds a SECOND evaluation protocol, as a deployed system would run: the prediction for test timestep t
@@ -67,7 +71,7 @@ m2:
 
 hyperparameters:             # locked earlier, never re-tuned here
   lock: mode_a_elliptic/configs/m11_selected_configs.json
-  lock_sha256: 02cdbe5ddcab4079a0838bf103f167dc14258933eb098a537d139ca59a3df805
+  lock_sha256: 156567c90c730dbac0a488262af0aad1fa85cec65cae1bf93f53147b8fc2fe7e   # of the committed blob, CRLF normalised to LF
   TN: HGB-C51AbTN            # the M11 model
   AbN: HGB-C51AbN-R          # M10 model re-tuned under the M11 protocol (= M10's trial 15)
 

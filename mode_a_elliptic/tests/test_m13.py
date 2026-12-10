@@ -59,7 +59,7 @@ def _fast_prereg(tmp):
     lock = os.path.join(tmp, "lock.json")
     C.write_json(lock, {"configs": {"HGB-C51AbTN": {"hyperparameters": FAST_HP},
                                     "HGB-C51AbN-R": {"hyperparameters": dict(FAST_HP, max_features=0.5)}}})
-    pre["hyperparameters"].update(lock=lock, lock_sha256=C._sha256(lock))
+    pre["hyperparameters"].update(lock=lock, lock_sha256=R.sha256_lf(lock))
     pre["external_counterparts"] = []
     pre["seeds"] = [42, 123]
     st = pre["statistics"]
@@ -86,7 +86,7 @@ class TestPrereg(unittest.TestCase):
         self.assertEqual(pre["protocol"]["families"]["TN-Perm"]["labels"], "permuted_all")
         self.assertEqual(pre["seeds"], [42, 123, 456, 789, 2026, 17, 271, 828, 1729, 31415])
         self.assertEqual(pre["m2"]["preregistration_sha256"], C._sha256(pre["m2"]["preregistration"]))
-        self.assertEqual(pre["hyperparameters"]["lock_sha256"], C._sha256(os.path.join(ROOT, pre["hyperparameters"]["lock"])))
+        self.assertEqual(pre["hyperparameters"]["lock_sha256"], R.sha256_lf(os.path.join(ROOT, pre["hyperparameters"]["lock"])))
         m11, _ = M11.load_prereg(os.path.join(ROOT, M11.DEFAULT_PREREG))
         self.assertEqual(pre["feature_modules_sha256"], m11["feature_modules_sha256"])
         self.assertEqual(pre["address_data_sha256"], m11["address_data_sha256"])
@@ -105,6 +105,20 @@ class TestPrereg(unittest.TestCase):
         ts = np.array([33, 34, 35, 35, 36, 40])
         np.testing.assert_array_equal(R.visible_labels(y, ts, 35), [1, 0, 1, -1, -1, -1])
         np.testing.assert_array_equal(y, [1, 0, 1, -1, 0, 1])          # input untouched
+
+
+class TestLineEndings(unittest.TestCase):
+
+    def test_sha256_lf(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            a, b = os.path.join(tmp, "a"), os.path.join(tmp, "b")
+            open(a, "wb").write(b'{"x": 1}\n{"y": 2}\n')
+            open(b, "wb").write(b'{"x": 1}\r\n{"y": 2}\r\n')
+            self.assertEqual(R.sha256_lf(a), R.sha256_lf(b))
+            self.assertEqual(R.sha256_lf(a), C._sha256(a))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 class TestLabelRule(unittest.TestCase):

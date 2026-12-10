@@ -53,6 +53,14 @@ TEST_RANGE = (35, 49)
 make_model, _predict = M11.make_model, M11._predict
 
 
+def sha256_lf(path: str) -> str:
+    """SHA-256 of a text file with CRLF normalised to LF: the laptop checkout (core.autocrlf) and the Kaggle (Linux)
+    checkout of the same committed blob then give the same value."""
+    import hashlib
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read().replace(b"\r\n", b"\n")).hexdigest()
+
+
 # ── the label rule ───────────────────────────────────────────────────────────
 
 def visible_labels(y: np.ndarray, ts: np.ndarray, H: int) -> np.ndarray:
@@ -147,7 +155,7 @@ def _check(pre, address_dir, strict):
     for k, p in FEATURE_MODULES.items():
         if C._sha256(p) != pre["feature_modules_sha256"][k]:
             raise SystemExit(f"{p} differs from the version recorded in the M13 pre-registration")
-    if C._sha256(pre["hyperparameters"]["lock"]) != pre["hyperparameters"]["lock_sha256"]:
+    if sha256_lf(pre["hyperparameters"]["lock"]) != pre["hyperparameters"]["lock_sha256"]:
         raise SystemExit("M11 lock differs from the pre-registered file")
     for fname, sha in pre["address_data_sha256"].items():
         if strict and C._sha256(os.path.join(address_dir, fname)) != sha:
@@ -394,7 +402,7 @@ def cmd_stats(args):
     for p in glob.glob(os.path.join(args.final, "provenance_*.json")):
         with open(p, encoding="utf-8") as f:
             pv = json.load(f)
-        if pv.get("status") != "completed" or pv.get("preregistration_sha256") != sha:
+        if pv.get("status") != "completed" or pv.get("preregistration_sha256") not in (sha, sha256_lf(args.prereg)):
             raise SystemExit(f"{p}: not completed or different pre-registration")
         if pv.get("test_overrides_used") and not args.allow_uncommitted:
             raise SystemExit(f"{p}: test-only overrides")
