@@ -1,0 +1,56 @@
+# Milestone M13b pre-registration (addendum to M13): leakage gate and label-delay curve for variant B.
+#
+# Committed BEFORE any M13b fit.
+#
+# Disclosure: M13 is complete (outputs/mode_a/runs/m13_final_20261211, stats m13_stats_20261211). Variant B,
+# ROLL-TN-d1-Full (threshold from the standard refit at H = t - 1, model refitted on every labelled row ts <= H),
+# scored pooled test PR-AUC 0.848 (late window 0.399). That result is known; M13b cannot change it. M13 ran a
+# permuted-label gate only for the standard refit (ROLL-TN-d1-PermAll, 0.082 < 0.115, passed). Variant B had no
+# gate of its own, so it may not be presented as a result until this gate passes.
+#
+# (G) Gate, confirmatory, pass/fail: ROLL-TN-d1-Full-PermAll. At each H = 34..48 every visible label (ts <= H) is
+#     permuted once (numpy default_rng(run seed), the M13 permute_labels call). The permuted labels feed the
+#     taint, the standard refit (threshold) AND the full refit; the metric uses the true test labels.
+#     Pass: mean pooled test PR-AUC over the 10 seeds < test prevalence + 0.05 (the M11-M13 rule).
+#     If it fails, variant B is reported as invalid and no variant B number is used.
+# (D) Descriptive, exploratory: variant B at label delays d = 2, 4, 8 (needs full refits at H = 27..33; H >= 34
+#     reuses the M13 TN-Full predictions unchanged). Pooled, early, late and macro PR-AUC, F1, against FIX-TN;
+#     seed-level Wilcoxon reported unadjusted, no decision rule.
+#
+# Reproducibility checks: (1) the M13b full-refit code reproduces M13's TN-Full prediction at H = 34, seed 42,
+# bit-identically (run on the laptop before the Kaggle launch, recorded in the stats); (2) in-kernel retrain of
+# seed 42 for one horizon of each kind.
+
+milestone: M13b
+
+m13:
+  preregistration: mode_a_elliptic/configs/m13_preregistration.yaml
+  preregistration_sha256_lf: e6d729d37fa0e2edb9ecd9fb0c760249b53d53eea8df6699a1efa87c55e16f55
+  runner: mode_a_elliptic/m13/run.py
+  runner_sha256_lf: 5daf1a70801d822d8591a4f871e4b981af1c92701d501605badf0360116ecc8a
+  final_run: outputs/mode_a/runs/m13_final_20261211
+
+frozen_runs:
+  - outputs/mode_a/runs/m11_final_20261208
+  - outputs/mode_a/runs/m12_final_20261210
+  - outputs/mode_a/runs/m13_final_20261211
+  - outputs/mode_a/runs/m13_stats_20261211
+
+jobs:
+  Full:     {labels: true,         horizons: [27, 33]}   # variant B at H < 34 (for d = 2, 4, 8)
+  FullPerm: {labels: permuted_all, horizons: [34, 48]}   # the gate (d = 1)
+
+seeds: [42, 123, 456, 789, 2026, 17, 271, 828, 1729, 31415]
+
+gate: {config: ROLL-TN-d1-Full-PermAll, window: all, margin: 0.05}
+
+descriptive:
+  delays: [1, 2, 4, 8]
+  windows: {all: [35, 49], early: [35, 42], late: [43, 49]}
+  reference: FIX-TN
+  bootstrap: {n_boot: 2000, seed: 0}
+
+decision_rule: >
+  Variant B is admissible as a reported (secondary) result only if the gate passes. The label-delay curve is
+  descriptive in every case. Variant B stays a second-protocol result (labels up to t - d), never a fixed-split
+  result and never "better than RF-165" under equal conditions.
