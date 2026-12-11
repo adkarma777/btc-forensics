@@ -1064,7 +1064,7 @@ Q1 and Q3 are numerically the same comparison, because the re-tuned control repr
 - **Variant B (refit on all labels ≤ *H*) is the strongest model in the project.** Pooled PR-AUC 0.848 (+0.125 over FIX-TN, +0.092 over ROLL-TN-d1, 10/10 seeds), F1 0.752, late PR-AUC 0.399, P@1000 0.804.
   - The gain comes from training on the 4 most recent labelled timesteps, which the standard refit reserves for the threshold. E.g. ts 39: 0.819 vs 0.534; ts 48: 0.838 vs 0.668.
   - It is above RF-165 on pooled PR-AUC (0.848 vs 0.791), but this compares **different protocols**: variant B uses labels up to *t* − 1, RF-165 trains once. It is not evidence that the screened features beat the leaky ones under equal conditions.
-  - **Its own permuted-label gate was not run.** The pre-registered gate covers the standard refit; variant B's label masking is covered only by the unit and pipeline perturbation tests.
+  - **Its own permuted-label gate was run afterwards (M13b, below) and passed.**
 - **Staleness** (TN family, mean per-timestep PR-AUC over ts 35–49 at delay *d*): 0.582, 0.561, 0.542, 0.547, 0.531, 0.529, 0.512, 0.483 for *d* = 1..8. Performance falls steadily as labels age. At *d* = 8, refits train on less data than the fixed model (*H* down to 27) and score below it (pooled −0.040, 0/10).
 - **Taint under refitting:** ROLL-TN-d1 − ROLL-AbN-d1 is +0.095 PR-AUC (10/10). Taint matters more under refitting than in the fixed split (M11: +0.029), consistent with fresher taint.
 - **Ranking:** P@500 0.975 (ROLL-TN-d1), 0.980 (FRESH-T) and 0.995 (variant B), vs 0.946 for FIX-TN.
@@ -1078,9 +1078,56 @@ Q1 and Q3 are numerically the same comparison, because the re-tuned control repr
 **Disclosures.**
 
 - **Protocol:** a second protocol using test-period labels up to *t* − *d*; never comparable as a fixed-split result.
-- **Variant B:** secondary; no own permuted-label gate.
+- **Variant B:** secondary; its gate was pre-registered and run separately (M13b), after its M13 test numbers were known.
 - **Test period:** viewed in M1–M12, so M13 is confirmatory on a viewed period.
 - **Amendment** `a58bdd9`: hash normalisation only, before any fit.
+
+### M13b: variant B leakage gate and label-delay curve
+
+- **Why:** variant B (0.848) had no permuted-label gate of its own, and its delay curve was unknown beyond *d* = 1.
+- **Commits:** pre-registration `mode_a_elliptic/configs/m13b_preregistration.yaml` and runner `mode_a_elliptic/m13/addendum.py`, both in `a320765`, committed before any M13b fit. It pins the M13 pre-registration and runner (LF-normalised SHA-256).
+- **Runs:**
+  - Final: `outputs/mode_a/runs/m13b_final_20261211/`, 5 Kaggle CPU kernels at commit `a320765`, 12/12 tests passed before fitting, 10 seeds, 22 refits per seed.
+  - Stats: `m13b_stats_20261211/`.
+- **Jobs:**
+  - Full: variant B at *H* = 27–33. These are needed for *d* = 2, 4, 8; *H* ≥ 34 is reused from M13.
+  - FullPerm: variant B on labels permuted across all timesteps, *H* = 34–48 (the gate, *d* = 1).
+- **Gate rule (pre-registered):** mean pooled test PR-AUC of ROLL-TN-d1-Full-PermAll < prevalence + 0.05 = 0.1150. Variant B is admissible only if the gate passes.
+
+**Gate: passed.**
+
+- Mean 0.0758 (prevalence 0.0650).
+- One seed (2026) reached 0.1198, just above the limit. The other nine lie between 0.062 and 0.080.
+- The rule is on the mean, so the gate passes. The one seed is disclosed rather than hidden: a permuted-label variant B can occasionally reach about prevalence + 0.055 by chance, slightly more than the standard refit (M13 gate max 0.100).
+
+**Consistency checks (all as expected).**
+
+- M13b's *d* = 1 assembly equals M13's ROLL-TN-d1-Full.
+- Permuted-run thresholds equal M13 TN-Perm.
+- The standard refits inside the Full job equal M13 TN.
+- Retrains on Kaggle (Full *H* 30, FullPerm *H* 41, seed 42) are bit-identical.
+- Re-running M13 TN-Full *H* 34 seed 42 on the laptop differs by at most 1.1 × 10⁻¹⁶. This is a floating-point difference between Windows and Linux, as in M11, not a code difference.
+
+**Variant B by label delay** (pooled over ts 35–49, 10 seeds, exploratory, unadjusted vs FIX-TN):
+
+| Config | PR-AUC all | F1 all | PR-AUC early | PR-AUC late | F1 late | Δ PR-AUC vs FIX (95% CI) |
+|---|---|---|---|---|---|---|
+| FIX-TN | 0.723 ± 0.005 | 0.657 ± 0.006 | 0.848 | 0.055 | 0.055 | – |
+| ROLL-TN-d1-Full | 0.848 ± 0.002 | 0.752 ± 0.011 | 0.907 | 0.399 | 0.453 | +0.125 [+0.062, +0.250] |
+| ROLL-TN-d2-Full | 0.822 ± 0.002 | 0.727 ± 0.011 | 0.894 | 0.246 | 0.331 | +0.099 [+0.051, +0.196] |
+| ROLL-TN-d4-Full | 0.749 ± 0.003 | 0.646 ± 0.016 | 0.846 | 0.132 | 0.098 | +0.026 [−0.017, +0.090] |
+| ROLL-TN-d8-Full | 0.740 ± 0.002 | 0.673 ± 0.005 | 0.840 | 0.130 | 0.262 | +0.017 [−0.032, +0.076] |
+| ROLL-TN-d1-Full-PermAll (gate) | 0.076 ± 0.016 | 0.125 | 0.113 | 0.032 | 0.048 | – |
+
+**Reading.**
+
+- **The gain decays quickly with label delay.**
+  - At *d* = 2, variant B is still clearly above FIX-TN (+0.099, CI above 0).
+  - At *d* = 4 and 8 the pooled gain is small and its CI includes 0. The early window is flat or slightly below FIX.
+  - The late window stays above FIX at every delay (+0.075 to +0.344, CIs above 0), but late-window F1 at *d* = 4 and 8 is not (CIs include 0).
+- **Under realistic delays the advantage mostly disappears.** Variant B's 0.848 depends on labels arriving within about two weeks; with a two-month delay (*d* = 4) the model is close to the fixed split.
+- **Variant B beats the standard refit at every delay.** For example *d* = 8 gives 0.740 vs 0.684, because it trains on the timesteps the standard refit reserves for the threshold.
+- **RF-165 comparison:** still cross-protocol. Variant B is above RF-165 (0.791) only at *d* ≤ 2.
 
 ## 10. Discussion
 
@@ -1104,7 +1151,7 @@ Q1 and Q3 are numerically the same comparison, because the re-tuned control repr
 
 15. **Causal multi-hop transaction patterns add nothing on top of taint (M12).** Forwarding chains and Mode B-style patterns (peel, sweep, fan-out, CoinJoin-like, round trips) do not improve M11 (PR-AUC +0.001, CI [−0.019, +0.020]). Real patterns beat within-timestep shuffled ones (+0.012), but only offset the cost of the extra columns. On Elliptic, peel, sweep and fan-out mark licit services, and multi-hop forwarding chains are rare in the test period (39 of 1,083 illicit transactions).
 
-16. **Under rolling retraining (M13, a second protocol), label freshness matters more than any feature added after M11.** Refitting M11 with a one-timestep label delay improves F1 (+0.056) and the late window (PR-AUC 0.055 → 0.149, F1 0.055 → 0.295; CIs above 0). Fresher taint alone matches its pooled PR-AUC gain (+0.031). Refitting on all labels up to *t* − 1 (variant B, secondary) reaches PR-AUC 0.848 and late-window 0.399. That number assumes a one-timestep label delay and is not a fixed-split result.
+16. **Under rolling retraining (M13, a second protocol), label freshness matters more than any feature added after M11.** Refitting M11 with a one-timestep label delay improves F1 (+0.056) and the late window (PR-AUC 0.055 → 0.149, F1 0.055 → 0.295; CIs above 0). Fresher taint alone matches its pooled PR-AUC gain (+0.031). Refitting on all labels up to *t* − 1 (variant B, secondary) reaches PR-AUC 0.848 and late-window 0.399. That number assumes a one-timestep label delay and is not a fixed-split result. Variant B passes its own permuted-label gate (M13b), but its gain over the fixed model shrinks to +0.03 or less (CI includes 0) at label delays of 4 or 8 timesteps.
 
 Plausible reasons why the graph adds little, both hypotheses not tested here:
 
@@ -1198,5 +1245,7 @@ It is not a new state-of-the-art detector. M5 shows that this conclusion survive
 | Rolling retraining (label delay 1) improves the fixed M11 model | ⚠️ F1 only overall (M13: +0.056, CI above 0; PR-AUC +0.033, CI includes 0); second protocol |
 | Rolling retraining partly recovers the post-ts-43 window | ✅ (M13 Q2: late PR-AUC 0.055 → 0.149, F1 0.055 → 0.295, CIs above 0; second protocol) |
 | Fresher taint alone (no refit) improves the fixed M11 model | ✅ (M13 Q3: +0.031 PR-AUC, +0.029 F1, CIs above 0; uses test-period labels up to t − 1) |
-| A leakage-screened model beats RF-165 on Elliptic | ❌ (M13 variant B 0.848 vs 0.791 compares different protocols; secondary, no own permuted-label gate) |
+| A leakage-screened model beats RF-165 on Elliptic | ❌ (M13 variant B 0.848 vs 0.791 compares different protocols: labels up to t − 1 vs one fixed fit; above RF-165 only at label delay ≤ 2) |
+| Variant B (refit on all labels ≤ t − d) passes a permuted-label leakage gate | ✅ (M13b: mean 0.076 vs limit 0.115; 1/10 seeds at 0.120, disclosed) |
+| Variant B's gain survives realistic label delays | ❌ (M13b: +0.125 at d = 1, +0.099 at d = 2, +0.026 at d = 4 and +0.017 at d = 8, CIs include 0 from d = 4; exploratory) |
 | Detection degrades as labels get staler | ✅ (descriptive: mean per-timestep PR-AUC 0.58 at d = 1 → 0.48 at d = 8) |
