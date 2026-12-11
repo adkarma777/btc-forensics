@@ -13,6 +13,7 @@ Every result number is read from saved artifacts at build time (nothing is typed
   --cases   optional JSON with explainability case summaries
   --m6-stats / --m7-stats   outputs/mode_a/runs/m6_stats_*/stats.json, m7_stats_*/stats.json
   --m9-stats / --m10-stats / --m11-stats   outputs/mode_a/runs/m9_stats_*, m10_stats_*, m11_stats_*/stats.json
+  --m12-stats / --m13-stats / --m13b-stats   outputs/mode_a/runs/m12_stats_*, m13_stats_*, m13b_stats_*/stats.json
 
 Usage:
   python docs/generators/generate_project_guide_pdf.py --stats outputs/mode_a/runs/m2_stats_X/stats.json
@@ -286,7 +287,7 @@ def appendix_all_models(blocks, locks) -> List[Any]:
         return f"{x['mean']:.3f}" if isinstance(x, dict) and x.get("mean") is not None else "n/a"
 
     out: List[Any] = [P("Appendix A. All models: test metrics and hyperparameters", H1),
-                      P("Every configuration evaluated on the test period (ts 35-49) in M2-M7 and M9-M11: mean over 10 seeds (± SD for F1 "
+                      P("Every configuration evaluated on the test period (ts 35-49) in M2-M7 and M9-M12: mean over 10 seeds (± SD for F1 "
                         "and PR-AUC) at the threshold chosen on validation (Thr). Params = trainable weights for neural models, "
                         "tree nodes for random forests; n/a where not recorded (gradient-boosted trees). Within M3-M6, rows "
                         "repeated from an earlier milestone are omitted; M7 re-ran every model, references included, in one "
@@ -827,6 +828,249 @@ def _m11_caveat() -> Table:
                "value).", bg=WARN_BG, title="How to state M11 correctly")
 
 
+# ── M12: causal multi-hop transaction patterns (label-free) ──────────────────
+
+def _verdict(d_: Dict[str, Any]) -> str:
+    return "a better (significant)" if d_["significant_improvement"] else (
+        "b better (significant)" if d_["significant_degradation"] else "no significant difference")
+
+
+def m12_section(m12: Dict[str, Any], text: Dict[str, Any]) -> List[Any]:
+    S = m12["summary"]
+    feats = {"HGB-C51AbTNP": "M11 inputs + 11 pattern columns (the M12 model)",
+             "HGB-C51AbTN-R": "M11 inputs, re-tuned under M12 (control)",
+             "HGB-C51AbTNF": "M11 inputs + forwarding-chain columns only",
+             "HGB-C51AbNP": "patterns without taint",
+             "HGB-C51AbTNP-ShufP": "as TNP, pattern rows shuffled within each week",
+             "HGB-C51AbTNP-PermAll": "as TNP, all labels permuted (gate)",
+             "HGB-C51AbTN": "M11 best (saved predictions)", "HGB-C51AbN": "M10 best", "RF-165": "all 165, leaky (M2)"}
+    order = [c for c in feats if c in S]
+    rr = [["Model", "Inputs", "F1", "PR-AUC", "ROC-AUC"]]
+    for c in order:
+        rr.append([c, feats[c], fmt(S[c]["f1"]), fmt(S[c]["pr_auc"]), fmt(S[c]["roc_auc"])])
+    hb = m12["hierarchical_bootstrap"]
+    q = {"HGB-C51AbTN-R": "Q1 do patterns help?", "HGB-C51AbTNP-ShufP": "Q2 real pattern signal?", "HGB-C51AbTN": "Q3 beats M11?"}
+    dec = {(d_["a"], d_["b"], d_["metric"]): d_ for d_ in m12["decisions"]}
+    pr = [["Question", "Comparison (a - b)", "Metric", "Mean diff ± SD", "a better", "Holm p", "Bootstrap 95% CI", "Verdict"]]
+    for r in m12["primary"]:
+        b = hb[f"{r['a']} - {r['b']} | {r['metric']}"]
+        pr.append([q.get(r["b"], ""), f"{r['a']} - {r['b']}", r["metric"].replace("pr_auc", "PR-AUC").replace("f1", "F1"),
+                   f"{r['mean_diff']:+.3f} ± {r['sd_diff']:.3f}", f"{r['a_better_seeds']}/{r['n_seeds']}", f"{r['holm_p']:.4f}",
+                   f"[{b['ci95_low']:+.3f}, {b['ci95_high']:+.3f}]", _verdict(dec[(r["a"], r["b"], r["metric"])])])
+    W = m12["per_timestep"]["windows"]
+    wr = [["Model", "F1 ts 35-42", "F1 ts 43-49", "PR-AUC ts 35-42", "PR-AUC ts 43-49"]]
+    for c in ["HGB-C51AbTNP", "HGB-C51AbTN-R", "HGB-C51AbTNP-ShufP", "RF-165"]:
+        if c in W:
+            wr.append([c, fmt(W[c]["early"]["f1"]), fmt(W[c]["late"]["f1"]), fmt(W[c]["early"]["pr_auc"]), fmt(W[c]["late"]["pr_auc"])])
+    g = m12["leakage_gate"]
+    return [
+        P("9.37 M12: causal multi-hop transaction patterns", H2),
+        P("<b>Why M12 exists.</b> Mode B's forensic rules look for money-laundering shapes: forwarding chains (money passed "
+          "on 1-to-1 several times), peeling chains, sweeps and fan-outs. M12 asks whether those shapes, computed on Elliptic "
+          "without labels and without looking ahead, add anything to the best leakage-screened model (M11). Eleven pattern "
+          "columns were added (14 computed; 3 dropped by a label-free screen fixed in advance: near-duplicates or almost "
+          "always 0): forwarding-chain depth and pass-through shares, peel-chain length, fan-out, cluster merges and sweeps, with same-week cycles collapsed so every value depends only on weeks up to the transaction's own. "
+          "They are label-free, so they fall under CLAUDE.md invariant 4, exception 3 (truncation-tested)."),
+        P("<b>Pre-registered questions</b> (lock bccd07d, before any final run): <b>Q1</b> do the patterns improve the M11 model "
+          "(re-tuned the same way)? <b>Q2</b> is the effect real pattern information, tested against the same columns shuffled "
+          "within each week? <b>Q3</b> does the M12 model beat M11's saved predictions? Same decision rule as M11.", SMALL),
+        P(f"9.38 M12 test results (10 seeds, test ts 35-49). <b>Leakage gate {'passed' if g['passed'] else 'FAILED'}</b>: "
+          f"permuted labels give PR-AUC {g['mean_test_pr_auc']:.3f} (limit {g['limit']:.3f}; one seed reached "
+          f"{g['max_test_pr_auc']:.3f}, the rule uses the mean).", H3),
+        table(rr, [4.0, 5.4, 2.4, 2.4, 2.2], shade_rows=[1]),
+        P("The M11 control re-selected M11's settings and reproduced its saved test predictions exactly, so Q1 and Q3 are "
+          "the same comparison. The M12 model has zero seed variance: its selected settings use every feature at each split "
+          "and no class weights, so gradient boosting is deterministic.", SMALL),
+        Spacer(1, 6),
+        KeepTogether([P("9.39 M12 pre-declared comparisons (Holm over 3, per metric)", H2),
+                      table(pr, [2.2, 3.6, 1.6, 2.1, 1.1, 1.2, 2.2, 2.4])]),
+        Spacer(1, 6),
+        KeepTogether([P("The timestep 43 collapse is untouched by patterns:", BODY), table(wr, [3.8, 3.1, 3.1, 3.2, 3.2])]),
+        Spacer(1, 6),
+        box("M12 is a null result for the forensic patterns: +0.001 PR-AUC over M11 (interval from -0.019 to +0.020). The "
+            "columns carry a little transaction-level information (better than shuffled patterns in PR-AUC), but nothing the "
+            "M11 inputs did not already have. The F1 gain over the control (+0.013, Holm p 0.006) fails the bootstrap "
+            "condition, so it is not claimed. Mode B's 'suspicious' shapes are mostly licit in Elliptic's training weeks "
+            "(peel-like 11 illicit vs 5,138 licit).", bg=WARN_BG, title="How to state M12 correctly"),
+        Spacer(1, 6), P(text.get("m12", "")), PageBreak()]
+
+
+# ── M13 / M13b: rolling retraining with a label delay (second protocol) ──────
+
+def m13_protocol_diagram() -> Drawing:
+    """Which labels a rolling refit may use when it scores test week t (label delay d)."""
+    d = Drawing(470, 175)
+    x0, w = 15, 440
+    weeks = list(range(1, 50))
+    cw = w / len(weeks)
+    t, dly = 44, 1
+    H = t - dly
+    for i, wk in enumerate(weeks):
+        if wk <= H - 4:
+            fill = OK_BG
+        elif wk <= H:
+            fill = colors.HexColor("#fde68a")
+        elif wk == t:
+            fill = colors.HexColor("#fecaca")
+        else:
+            fill = colors.HexColor("#f1f5f9")
+        d.add(Rect(x0 + i * cw, 110, cw, 22, fillColor=fill, strokeColor=GRID, strokeWidth=0.3))
+    for wk in (1, 30, 34, 35, H - 4, H, t, 49):
+        d.add(String(x0 + (wk - 0.5) * cw, 100, str(wk), fontName="Helvetica", fontSize=6, fillColor=MUTED, textAnchor="middle"))
+    d.add(String(x0 + (34.5 - 0.5) * cw, 140, "fixed split ends | test", fontName="Helvetica", fontSize=6.5, fillColor=MUTED,
+                 textAnchor="middle"))
+    d.add(Line(x0 + 34 * cw, 105, x0 + 34 * cw, 137, strokeColor=colors.HexColor("#dc2626"), strokeDashArray=[2, 2]))
+    d.add(String(235, 160, f"Scoring test week t = {t} with label delay d = {dly}: horizon H = t - d = {H}",
+                 fontName="Helvetica-Bold", fontSize=8, fillColor=INK, textAnchor="middle"))
+    items = [(OK_BG, "fit the model (weeks <= H - 4)"), (colors.HexColor("#fde68a"), "pick the threshold (H - 3 .. H)"),
+             (colors.HexColor("#fecaca"), "score week t"), (colors.HexColor("#f1f5f9"), "labels masked (> H)")]
+    for i, (c, s) in enumerate(items):
+        x = 15 + i * 115
+        d.add(Rect(x, 70, 10, 10, fillColor=c, strokeColor=GRID))
+        d.add(String(x + 14, 72, s, fontName="Helvetica", fontSize=7, fillColor=INK))
+    d.add(String(235, 42, "Variant B: same threshold, then refit on every label <= H (the yellow weeks also train the model).",
+                 fontName="Helvetica-Oblique", fontSize=7.5, fillColor=colors.HexColor("#b45309"), textAnchor="middle"))
+    d.add(String(235, 22, "Settings stay those locked on weeks <= 34 (M11). Unit tests: changing any label after H leaves every score identical.",
+                 fontName="Helvetica-Oblique", fontSize=7, fillColor=MUTED, textAnchor="middle"))
+    return d
+
+
+def delay_chart(std: Dict[int, float], full: Dict[int, float], fixed: float) -> Drawing:
+    d = Drawing(470, 215)
+    lp = LinePlot()
+    lp.x, lp.y, lp.width, lp.height = 45, 35, 400, 140
+    lp.data = [sorted(std.items()), sorted(full.items()), [(1, fixed), (8, fixed)]]
+    for i, (c, dash) in enumerate([(SERIES[0], None), (SERIES[1], None), (MUTED, [3, 2])]):
+        lp.lines[i].strokeColor = c
+        lp.lines[i].strokeWidth = 1.5
+        if dash:
+            lp.lines[i].strokeDashArray = dash
+        else:
+            lp.lines[i].symbol = makeMarker("FilledCircle", size=3.5, fillColor=c)
+    lp.xValueAxis.valueMin, lp.xValueAxis.valueMax, lp.xValueAxis.valueSteps = 1, 8, list(range(1, 9))
+    lp.yValueAxis.valueMin, lp.yValueAxis.valueMax, lp.yValueAxis.valueStep = 0.6, 0.9, 0.05
+    lp.xValueAxis.labels.fontSize = lp.yValueAxis.labels.fontSize = 7
+    lp.xValueAxis.labels.fontName = lp.yValueAxis.labels.fontName = "Helvetica"
+    lp.yValueAxis.labelTextFormat = "%.2f"
+    d.add(lp)
+    lg = Legend()
+    lg.x, lg.y = 50, 205
+    lg.alignment = "right"
+    lg.columnMaximum = 1
+    lg.deltax = 150
+    lg.fontSize = 7
+    lg.fontName = "Helvetica"
+    lg.colorNamePairs = [(SERIES[0], "rolling refit (standard)"), (SERIES[1], "variant B (refit on all labels <= H)"),
+                         (MUTED, "fixed M11 model")]
+    d.add(lg)
+    d.add(String(245, 10, "label delay d (timesteps, about two weeks each)", fontName="Helvetica", fontSize=7.5, fillColor=MUTED, textAnchor="middle"))
+    d.add(String(10, 185, "pooled test PR-AUC", fontName="Helvetica", fontSize=7.5, fillColor=MUTED))
+    return d
+
+
+def m13_section(m13: Dict[str, Any], m13b: Optional[Dict[str, Any]], text: Dict[str, Any]) -> List[Any]:
+    S = m13["summary"]
+    names = {"FIX-TN": "fixed M11 model (reference)", "ROLL-TN-d1": "rolling refit, delay 1",
+             "ROLL-TN-d2": "rolling refit, delay 2", "ROLL-TN-d4": "rolling refit, delay 4", "ROLL-TN-d8": "rolling refit, delay 8",
+             "FRESH-T": "fixed model, fresher taint only", "ROLL-AbN-d1": "rolling refit without taint, delay 1",
+             "ROLL-TN-d1-Full": "variant B, delay 1 (secondary)", "ROLL-TN-d1-PermAll": "permuted labels (gate)"}
+    rr = [["Config", "What it is", "PR-AUC", "F1", "PR-AUC 35-42", "PR-AUC 43-49", "F1 43-49"]]
+    for c in names:
+        if c in S:
+            v = S[c]
+            rr.append([c, names[c], fmt(v["all"]["pr_auc"]), fmt(v["all"]["f1"]), f"{v['early']['pr_auc']['mean']:.3f}",
+                       f"{v['late']['pr_auc']['mean']:.3f}", f"{v['late']['f1']['mean']:.3f}"])
+    hb = m13["hierarchical_bootstrap"]
+    q = {("ROLL-TN-d1", "all"): "Q1 does refitting help?", ("ROLL-TN-d1", "late"): "Q2 after week 43?",
+         ("FRESH-T", "all"): "Q3 fresher taint alone?"}
+    dec = {(d_["a"], d_["b"], d_["window"], d_["metric"]): d_ for d_ in m13["decisions"]}
+    pr = [["Question", "a - b (window)", "Metric", "Mean diff ± SD", "a better", "Holm p", "Bootstrap 95% CI", "Verdict"]]
+    for r in m13["primary"]:
+        b = hb[f"{r['a']} - {r['b']} | {r['window']} | {r['metric']}"]
+        pr.append([q.get((r["a"], r["window"]), ""), f"{r['a']} - {r['b']} ({r['window']})",
+                   r["metric"].replace("pr_auc", "PR-AUC").replace("f1", "F1"),
+                   f"{r['mean_diff']:+.3f} ± {r['sd_diff']:.3f}", f"{r['a_better_seeds']}/{r['n_seeds']}", f"{r['holm_p']:.4f}",
+                   f"[{b['ci95_low']:+.3f}, {b['ci95_high']:+.3f}]", _verdict(dec[(r["a"], r["b"], r["window"], r["metric"])])])
+    g = m13["leakage_gate"]
+    pk = [["Config", "P@100", "P@500", "P@1000"]]
+    for c in ["FIX-TN", "ROLL-TN-d1", "FRESH-T", "ROLL-TN-d1-Full", "RF-165"]:
+        v = m13["precision_at_k"].get(c)
+        if v:
+            pk.append([c] + [f"{v[k]['mean']:.3f}" for k in ("100", "500", "1000")])
+    out: List[Any] = [
+        P("9.40 M13: rolling retraining with a label delay (a second evaluation protocol)", H2),
+        P("<b>Why M13 exists.</b> Every model so far is trained once on weeks 1-30 and then scores fifteen test weeks without "
+          "ever learning again. A real investigation unit would retrain as new labels come in. M13 measures what that is "
+          "worth: test week t is scored by the M11 model refitted on every label up to week t - d, where d is the "
+          "<b>label delay</b> in timesteps (how long it takes for a transaction to be confirmed illicit or licit; d = 1 is about two weeks). This is a <b>second "
+          "protocol</b> (CLAUDE.md invariant 1, exception 4): it uses test-period labels from before week t, so its numbers "
+          "are reported next to the fixed split, never instead of it. No settings are re-tuned; they stay the M11 lock."),
+        m13_protocol_diagram(),
+        P("<b>Three pre-registered questions</b> (97caaed, before any fit): <b>Q1</b> does rolling refitting with d = 1 beat the "
+          "fixed model over all test weeks? <b>Q2</b> does it help after the week 43 collapse? <b>Q3</b> does the fixed model "
+          "improve if only its taint columns are refreshed with the newer labels? Holm over the 3 questions per metric; same "
+          "decision rule as before. The fixed reference (FIX-TN) reproduces M11's saved predictions exactly.", SMALL),
+        P(f"9.41 M13 test results (10 seeds). <b>Leakage gate {'passed' if g['passed'] else 'FAILED'}</b>: rolling refits on "
+          f"permuted labels score PR-AUC {g['mean_test_pr_auc']:.3f} (limit {g['limit']:.3f}; every seed below, max "
+          f"{g['max_test_pr_auc']:.3f}).", H3),
+        table(rr, [3.3, 4.4, 2.0, 2.0, 1.6, 1.6, 1.5], shade_rows=[1]),
+        Spacer(1, 6),
+        KeepTogether([P("9.42 M13 pre-declared comparisons (Holm over 3, per metric)", H2),
+                      table(pr, [2.3, 3.6, 1.4, 2.0, 1.1, 1.2, 2.3, 2.5])]),
+        Spacer(1, 6),
+        KeepTogether([P("Ranking quality (precision among the top-k flagged test transactions, descriptive):", BODY),
+                      table(pk, [4.4, 3.0, 3.0, 3.0])]),
+    ]
+    std = {int(k): v["mean"] for k, v in m13["staleness_curve_TN"].items()}
+    if m13b:
+        Sb = m13b["summary"]
+        gb = m13b["gate"]
+        fixed = Sb["FIX-TN"]["all"]["pr_auc"]["mean"]
+        roll = {int(c.split("-d")[1]): S[c]["all"]["pr_auc"]["mean"] for c in S if c.startswith("ROLL-TN-d") and c[9:].isdigit()}
+        full = {int(c.split("-d")[1].split("-")[0]): Sb[c]["all"]["pr_auc"]["mean"] for c in Sb
+                if c.startswith("ROLL-TN-d") and c.endswith("-Full")}
+        bb = m13b["bootstrap"]
+        dr = [["Label delay d", "Standard refit PR-AUC", "Variant B PR-AUC", "Variant B F1", "Variant B PR-AUC 43-49",
+               "Variant B - fixed (95% CI)"]]
+        for k in sorted(full):
+            c = f"ROLL-TN-d{k}-Full"
+            ci = bb[f"{c} - FIX-TN | all | pr_auc"]
+            diff = Sb[c]["all"]["pr_auc"]["mean"] - fixed
+            dr.append([str(k), f"{roll[k]:.3f}" if k in roll else "n/a", fmt(Sb[c]["all"]["pr_auc"]), fmt(Sb[c]["all"]["f1"]),
+                       f"{Sb[c]['late']['pr_auc']['mean']:.3f}", f"{diff:+.3f} [{ci['ci95_low']:+.3f}, {ci['ci95_high']:+.3f}]"])
+        out += [PageBreak(),
+                P("9.43 M13b: the leakage gate for variant B, and longer label delays", H2),
+                P("Variant B (refit on every label up to H, threshold taken from the standard refit) was the strongest model "
+                  "in M13, but it was a secondary configuration without a leakage gate of its own. M13b (pre-registered in "
+                  "a320765, before any M13b fit) adds that gate, variant B with all labels permuted, and variant B at label "
+                  "delays 2, 4 and 8. The rule was fixed in advance: variant B counts only if the gate passes."),
+                box(f"<b>Gate {'passed' if gb['passed'] else 'FAILED'}.</b> With every label permuted, variant B scores mean "
+                    f"PR-AUC {gb['mean_test_pr_auc']:.3f} against a limit of {gb['limit']:.3f} (prevalence "
+                    f"{gb['prevalence']:.3f} + 0.05). One seed of ten reached {gb['max_test_pr_auc']:.3f}, just above the "
+                    "limit; the pre-registered rule is on the mean, and that seed is disclosed. Consistency checks: the "
+                    "d = 1 results equal M13's; retrains on Kaggle are bit-identical; the laptop differs from Kaggle by at most "
+                    "1.1e-16 (floating-point difference between Windows and Linux).",
+                    bg=OK_BG if gb["passed"] else WARN_BG, title="M13b leakage gate"),
+                Spacer(1, 6),
+                P("9.44 How fast the benefit fades as labels arrive later", H2),
+                delay_chart({k: v for k, v in roll.items()}, full, fixed),
+                P(f"Pooled test PR-AUC over weeks 35-49. Mean per-week PR-AUC for the standard refit falls steadily too: "
+                  f"{', '.join(f'{std[k]:.2f}' for k in sorted(std))} for d = 1..8.", SMALL),
+                table(dr, [2.0, 2.6, 2.6, 2.6, 2.6, 4.0]),
+                P("Comparisons with the fixed model are exploratory and unadjusted (Wilcoxon over seeds, hierarchical bootstrap "
+                  "over seeds and test weeks).", SMALL)]
+    out += [Spacer(1, 6),
+            box("M13 is a <b>second protocol</b>, not a fixed-split result. Rolling refitting with a one-timestep (about two-week) label delay "
+                "improves F1 (+0.056) and the post-week-43 window (PR-AUC 0.055 to 0.149), but its overall PR-AUC gain (+0.033) "
+                "has an interval that includes 0. Fresher taint alone gives about the same overall PR-AUC gain (+0.031). "
+                "Variant B reaches PR-AUC 0.848 and passes its own gate, but only with labels arriving within one or two "
+                "timesteps (2-4 weeks); at delays of 4 or 8 timesteps (2-4 months) its gain is +0.03 or less and not distinguishable from 0. Do not say that "
+                "it beats RF-165 (0.791): RF-165 is trained once, variant B keeps learning from test-period labels.",
+                bg=WARN_BG, title="How to state M13 and M13b correctly"),
+            Spacer(1, 6), P(text.get("m13", "")), PageBreak()]
+    return out
+
+
 # ── Model picture guide (section 5) ──────────────────────────────────────────
 
 ORANGE = colors.HexColor("#d97706")
@@ -1244,7 +1488,9 @@ def build(stats: Dict[str, Any], tune: Dict[str, Any], m1: Dict[str, Any], repro
           m6: Optional[Dict[str, Any]] = None, m7: Optional[Dict[str, Any]] = None,
           m9: Optional[Dict[str, Any]] = None, m9_lock: Optional[Dict[str, Any]] = None,
           m10: Optional[Dict[str, Any]] = None, m10_lock: Optional[Dict[str, Any]] = None,
-          m11: Optional[Dict[str, Any]] = None, m11_lock: Optional[Dict[str, Any]] = None) -> None:
+          m11: Optional[Dict[str, Any]] = None, m11_lock: Optional[Dict[str, Any]] = None,
+          m12: Optional[Dict[str, Any]] = None, m12_lock: Optional[Dict[str, Any]] = None,
+          m13: Optional[Dict[str, Any]] = None, m13b: Optional[Dict[str, Any]] = None) -> None:
     S = stats["summary"]
     cfgs = list(S)
     seeds = stats["seeds"]
@@ -1264,7 +1510,7 @@ def build(stats: Dict[str, Any], tune: Dict[str, Any], m1: Dict[str, Any], repro
               Spacer(1, 0.8 * cm)]
     toc = ["1. The goal in one page", "2. The data (Elliptic)", "3. The pipeline, step by step",
            "4. Leakage protection: why the numbers can be trusted", "5. The models, with a picture guide to how each one works","6. The experiments: M1 and M2",
-           "7. Results", "8. Detection over time: the timestep 43 collapse", "9. Follow-up experiments: M3 features, M4 ensembles, M5 architecture, M6 model selection, M7 tree-to-GNN stacking, M9 Mode A + B fusion, M10 gradient boosting + graph features, M11 causal address taint", "10. Reproducibility",
+           "7. Results", "8. Detection over time: the timestep 43 collapse", "9. Follow-up experiments: M3 features, M4 ensembles, M5 architecture, M6 model selection, M7 tree-to-GNN stacking, M9 Mode A + B fusion, M10 gradient boosting + graph features, M11 causal address taint, M12 multi-hop patterns, M13 rolling retraining with a label delay", "10. Reproducibility",
            "11. Explainability", "12. Mode B: rule-based UTXO forensics", "13. Honest conclusions and limitations",
            "14. Project structure and how to run everything", "15. Likely examiner questions", "16. Glossary",
            "Appendix A. All models: test metrics and hyperparameters"]
@@ -1372,7 +1618,9 @@ def build(stats: Dict[str, Any], tune: Dict[str, Any], m1: Dict[str, Any], repro
                   "features, not a leakage-free estimate. M9 (section 9.15) removes those columns: the random forest drops from "
                   "PR-AUC 0.79 to 0.60 (0.65 with causal address features); M10 (section 9.23) reaches 0.69 with gradient boosting and "
                   "same-week neighbour features; M11 (section 9.30) reaches 0.72 by adding causal address taint built from "
-                  "earlier weeks' labels only.", bg=WARN_BG, title="Dataset-level leakage (RB-26)"),
+                  "earlier weeks' labels only; M12 (section 9.37) shows forensic chain patterns add nothing on top. M13 (section 9.40) is a "
+                  "second protocol that keeps retraining on labels up to the previous timestep: 0.76, and 0.85 when refitting on "
+                  "every such label, but only if labels arrive within one or two timesteps (2-4 weeks).", bg=WARN_BG, title="Dataset-level leakage (RB-26)"),
               PageBreak()]
 
     # 5 Models
@@ -1533,7 +1781,7 @@ def build(stats: Dict[str, Any], tune: Dict[str, Any], m1: Dict[str, Any], repro
             pr.append([f"{r['a']} - {r['b']}", r["metric"].replace("pr_auc", "PR-AUC").replace("f1", "F1"),
                        f"{r['mean_diff']:+.3f} ± {r['sd_diff']:.3f}", f"{r['a_better_seeds']}/{r['n_seeds']}",
                        f"{r['holm_p']:.4f}", f"[{hb['ci95_low']:+.3f}, {hb['ci95_high']:+.3f}]", verdict])
-        story += [P("9. Follow-up experiments: M3 to M7, M9 to M11", H1),
+        story += [P("9. Follow-up experiments: M3 to M7, M9 to M13", H1),
                   P("An early version of the project glued 13 Mode B heuristic flags onto Elliptic (178 features). That was "
                     "invalid (RB-03): Elliptic edges are not UTXO address transactions, the flags sat on the wrong rows, and 8 "
                     "of 13 were constant. M3 asks the same question correctly: it computes <b>8 structural pattern features "
@@ -1730,6 +1978,10 @@ def build(stats: Dict[str, Any], tune: Dict[str, Any], m1: Dict[str, Any], repro
         story += m10_section(m10, m10_lock, text)
     if m11:
         story += m11_section(m11, m11_lock, text)
+    if m12:
+        story += m12_section(m12, text)
+    if m13:
+        story += m13_section(m13, m13b, text)
 
     # 10 Reproducibility
     story += [P("10. Reproducibility", H1),
@@ -1804,7 +2056,8 @@ def build(stats: Dict[str, Any], tune: Dict[str, Any], m1: Dict[str, Any], repro
                       "Features are anonymised, which limits what explanations can tell a human.",
                       "<b>The Elliptic features themselves leak (RB-26).</b> 72 local columns are address statistics measured after "
                       "the test period and 36 aggregated columns describe later spends (Safar et al. 2026). All 165-feature numbers "
-                      "(M1-M7) are optimistic; without those columns RF falls from PR-AUC 0.79 to 0.60 (M9). The best screened model (M11, with causal address taint) reaches 0.72.",
+                      "(M1-M7) are optimistic; without those columns RF falls from PR-AUC 0.79 to 0.60 (M9). The best screened model (M11, with causal address taint) reaches 0.72; M12's forensic patterns add nothing. "
+                      "M13's higher numbers (0.76-0.85) need test-period labels up to the previous timestep and fade with longer label delays.",
                       "M9 links transactions to addresses through the Elliptic++ edge lists (third-party release without a stated "
                       "licence). The linkage was checked label-free, but amount-based heuristics (dust, change by value) could not be "
                       "computed from the edge lists.",
@@ -1848,6 +2101,9 @@ def build(stats: Dict[str, Any], tune: Dict[str, Any], m1: Dict[str, Any], repro
                      ["M9 fusion (data check, tune, lock, final, verify, stats)", "python -m app.main mode-a m9 verify-data; m9 tune --run-id m9_tune_&lt;id&gt;; m9 lock --tune &lt;tune dir&gt;; commit the lock; m9 final --run-id m9_final_&lt;id&gt;; m9 verify --final &lt;dir&gt;; m9 stats --final &lt;dir&gt;"],
                      ["M10 gradient boosting + neighbour features (tune, lock, final, verify, stats)", "python -m app.main mode-a m10 tune --run-id m10_tune_&lt;id&gt;; m10 lock --tune &lt;tune dir&gt;; commit the lock; m10 final --run-id m10_final_&lt;id&gt;; m10 verify --final &lt;dir&gt;; m10 stats --final &lt;dir&gt;"],
                      ["M11 causal address taint (data check, tune, lock, final, verify, stats; trained on Kaggle)", "python -m app.main mode-a m11 verify-data; m11 tune --run-id m11_tune_&lt;id&gt;; m11 lock --tune &lt;tune dir&gt;; commit the lock; m11 final --run-id m11_final_&lt;id&gt;; m11 verify --final &lt;dir&gt;; m11 stats --final &lt;dir&gt;"],
+                     ["M12 multi-hop patterns (data check, tune, lock, final, verify, stats; Kaggle)", "python -m mode_a_elliptic.m12.run verify-data; tune; lock; commit the lock; final; verify; stats (each with --run-id / --final as in M11)"],
+                     ["M13 rolling retraining (data check, final, verify, stats; Kaggle)", "python -m mode_a_elliptic.m13.run verify-data; final --run-id m13_final_&lt;id&gt;; verify --final &lt;dir&gt;; stats --final &lt;dir&gt;"],
+                     ["M13b variant B gate and label delays (Kaggle)", "python -m mode_a_elliptic.m13.addendum final --run-id m13b_final_&lt;id&gt;; verify --final &lt;dir&gt;; stats --final &lt;dir&gt;"],
                      ["Mode B full pipeline", "python -m app.main mode-b analyze --input data/mode_b/synthetic/btc_transactions.csv"],
                      ["Unit tests", "python -m pytest mode_a_elliptic/tests mode_b_bitcoin/tests"]], [4.6, 11.8]),
               P("The Elliptic CSVs must be in data/elliptic_bitcoin_dataset/. Training runs are long (the M2 tuning "
@@ -1901,7 +2157,8 @@ def build(stats: Dict[str, Any], tune: Dict[str, Any], m1: Dict[str, Any], repro
          ("M6: rolling-origin model selection (Kaggle)", m6, True), ("M7: T2G and controls (Kaggle, fresh seeds)", m7, False),
          ("M9: Mode A + B fusion on leakage-screened inputs (C51 = 51 screened columns, A = 16 address features)", m9, True),
          ("M10: gradient boosting + same-week neighbour features on leakage-screened inputs", m10, True),
-         ("M11: + causal address taint (T = 10 label-derived taint columns; Kaggle)", m11, True)],
+         ("M11: + causal address taint (T = 10 label-derived taint columns; Kaggle)", m11, True),
+         ("M12: + causal multi-hop pattern columns (P = 11 label-free columns; Kaggle)", m12, True)],
         [("M2 lock", _lock("m2"), "LR: C = inverse regularisation; RF: n_estimators/max_depth/max_features/min_samples_leaf (class_weight balanced); "
                                   "neural models: hidden_dim, dropout, lr, weight_decay, focal loss alpha/gamma, early-stopping patience."),
          ("M5 lock", _lock("m5"), "flags = architecture switches (encoder, fusion, propagation, directed, multiscale, head)."),
@@ -1913,7 +2170,10 @@ def build(stats: Dict[str, Any], tune: Dict[str, Any], m1: Dict[str, Any], repro
                                                      "RF-C51N reuses the M9 RF-C51 settings."),
          ("M11 lock", _lock("m11") if m11 else None, "HGB settings, selected by the mean validation PR-AUC over three rolling "
                                                      "windows (ts 23-26, 27-30, 31-34). The ShufT and PermAll controls reuse the "
-                                                     "HGB-C51AbTN settings.")])
+                                                     "HGB-C51AbTN settings."),
+         ("M12 lock", _lock("m12") if m12 else None, "Same learner, search space and three rolling windows as M11. The ShufP and "
+                                                     "PermAll controls reuse the HGB-C51AbTNP settings. M13 and M13b re-tune "
+                                                     "nothing: every refit uses the M11 lock.")])
 
     doc = SimpleDocTemplate(out, pagesize=A4, leftMargin=2 * cm, rightMargin=2 * cm, topMargin=1.8 * cm,
                             bottomMargin=1.8 * cm, title="BTxC Forensix: project guide", author="BTxC Forensix")
@@ -1939,6 +2199,10 @@ def main(argv: Optional[List[str]] = None) -> None:
     p.add_argument("--m10-lock", default="mode_a_elliptic/configs/m10_selected_configs.json")
     p.add_argument("--m11-stats", default=None)
     p.add_argument("--m11-lock", default="mode_a_elliptic/configs/m11_selected_configs.json")
+    p.add_argument("--m12-stats", default=None)
+    p.add_argument("--m12-lock", default="mode_a_elliptic/configs/m12_selected_configs.json")
+    p.add_argument("--m13-stats", default=None)
+    p.add_argument("--m13b-stats", default=None)
     p.add_argument("--text", required=True, help="JSON with the interpretive text (written after reading the results)")
     p.add_argument("--out", default="docs/BTxC_Forensix_Project_Guide.pdf")
     a = p.parse_args(argv)
@@ -1947,7 +2211,8 @@ def main(argv: Optional[List[str]] = None) -> None:
           load(a.m3_stats), load(a.m3_explore), load(a.m4_stats), load(a.m5_stats),
           load(a.m6_stats), load(a.m7_stats), load(a.m9_stats), load(a.m9_lock) if a.m9_stats else None,
           load(a.m10_stats), load(a.m10_lock) if a.m10_stats else None,
-          load(a.m11_stats), load(a.m11_lock) if a.m11_stats else None)
+          load(a.m11_stats), load(a.m11_lock) if a.m11_stats else None,
+          load(a.m12_stats), load(a.m12_lock) if a.m12_stats else None, load(a.m13_stats), load(a.m13b_stats))
     print(f"wrote {a.out}")
 
 
