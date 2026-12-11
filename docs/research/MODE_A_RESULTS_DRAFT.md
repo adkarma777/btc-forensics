@@ -999,6 +999,89 @@ Q1 and Q3 are numerically the same comparison, because the re-tuned control repr
 - **Exploration:** the decision to centre M12 on forwarding chains came from a label-based count on ts 1–22 (training period only), before pre-registration.
 - **Kaggle dataset:** re-uploaded at the lock commit so the final kernels could check out `bccd07d`. The edge lists were unchanged (SHA-256 checked in-kernel).
 
+## 9j. M13: rolling retraining with a label delay (second evaluation protocol)
+
+**Why M13.** Every earlier milestone trains once, on ts 1–30, with labels up to ts 34, and then scores all of ts 35–49. A deployed system would refit as new labels arrive. M13 asks what the best leakage-screened model (M11) scores under that protocol, and whether refitting helps after the ts 43 shift, where every fixed model collapses. **This is a second evaluation protocol, reported next to the fixed split, not instead of it** (CLAUDE.md invariant 1, exception 4).
+
+**Protocol.**
+
+- **Refit at horizon *H*.** Every label of a timestep > *H* is set to unknown before any feature, fit or threshold. The model is fitted on labelled rows ts ≤ *H* − 4, and the F1-optimal threshold is set on ts *H* − 3..*H*. The taint horizon is *H* − 4 for fit and threshold rows and *H* for the scored rows. At *H* = 34 this is exactly M11.
+- **Delay *d*.** Test timestep *t* is scored by the refit at *H* = *t* − *d*.
+- **No re-tuning.** Hyperparameters are M11's locked ones, chosen on ts ≤ 34, so M13 has no tuning phase.
+- **Configurations:**
+  - FIX-TN: the M11 model, *H* = 34 for every *t*;
+  - ROLL-TN-d1, d2, d4, d8: rolling refits at delay 1, 2, 4 and 8;
+  - FRESH-T: the fixed M11 model, but test rows read taint labels up to *t* − 1 (fresher taint, no refit);
+  - ROLL-AbN-d1: rolling refits without taint (M10 features);
+  - ROLL-TN-d1-PermAll: the leakage gate, every visible label permuted at each *H*;
+  - **variant B, ROLL-TN-d1-Full (secondary):** same threshold as ROLL-TN-d1, but the model is then refitted on all labelled rows ts ≤ *H*.
+- **Variant B was added before the pre-registration commit, at the user's choice.** The *H* − 4 fit window means labels after the shift enter training only *d* + 4 timesteps later.
+- **Metrics:** pooled over the window's labelled test rows. F1 uses each row's own threshold. A macro (per-timestep mean) PR-AUC is reported descriptively, because pooled PR-AUC mixes scores from different refits.
+- **Label-rule tests:**
+  - perturbation unit tests: a refit at *H* is bit-identical when every label of ts > *H* changes, for the standard refit, the full refit and the permuted variant;
+  - FRESH-T scores at *t* are unchanged when labels of ts ≥ *t* change;
+  - a full-pipeline check on a fixture whose labels of ts ≥ 42 are flipped;
+  - a real-data taint gate at *H* = 27/34/41/48 (`m13_verify_data_20261211`, passed).
+- **Commits:** pre-registration `97caaed`, committed before any M13 fit on real data. Amendment `a58bdd9`, made before any fit: the pinned M11-lock hash is now line-ending-independent. The first Kaggle launch had stopped in its pre-run tests (laptop CRLF vs Kaggle LF), so nothing was fitted.
+- **Runs:** final `outputs/mode_a/runs/m13_final_20261211/` (5 Kaggle CPU kernels, 10 seeds, 68 refits per seed), stats `m13_stats_20261211/`.
+- **Reproducibility:**
+  - FIX-TN reproduces the saved M11 test predictions exactly (max |Δ| = 0 on all 10 seeds);
+  - a same-environment retrain of 9 seed-42 refits is bit-identical.
+
+**Leakage gate: PASSED.** Mean PR-AUC is 0.082 (max 0.100) against a limit of 0.115; unlike M11 and M12, every seed is below the limit.
+
+**Results** (labelled test rows, 10 seeds, mean ± SD; early = ts 35–42, late = ts 43–49):
+
+| Config | PR-AUC all | F1 all | PR-AUC early | PR-AUC late | F1 late | Macro PR-AUC |
+|---|---|---|---|---|---|---|
+| FIX-TN (= M11) | 0.723 ± 0.005 | 0.657 ± 0.006 | 0.848 | 0.055 | 0.055 | 0.494 |
+| ROLL-TN-d1 | 0.756 ± 0.002 | 0.713 ± 0.004 | 0.849 | 0.149 | 0.295 | 0.582 |
+| ROLL-TN-d2 | 0.734 ± 0.003 | 0.688 ± 0.007 | 0.827 | 0.141 | 0.254 | 0.561 |
+| ROLL-TN-d4 | 0.752 ± 0.002 | 0.672 ± 0.005 | 0.841 | 0.174 | 0.082 | 0.547 |
+| ROLL-TN-d8 | 0.684 ± 0.004 | 0.627 ± 0.007 | 0.788 | 0.102 | 0.090 | 0.483 |
+| FRESH-T | 0.754 ± 0.004 | 0.686 ± 0.005 | 0.855 | 0.092 | 0.131 | 0.522 |
+| ROLL-AbN-d1 (no taint) | 0.661 ± 0.008 | 0.659 ± 0.008 | 0.779 | 0.084 | 0.168 | 0.520 |
+| ROLL-TN-d1-PermAll (gate) | 0.082 ± 0.014 | 0.124 | 0.121 | 0.028 | 0.050 | 0.098 |
+| **ROLL-TN-d1-Full (variant B)** | **0.848 ± 0.002** | **0.752 ± 0.011** | 0.907 | **0.399** | **0.453** | 0.662 |
+| RF-165 (M2, fixed split, leaky columns) | 0.791 | 0.773 | 0.914 | 0.044 | 0.023 | 0.557 |
+
+**Primary comparisons** (Holm over 3 per metric; every primary difference is positive on 10/10 seeds, Holm p = 0.006):
+
+| Question | a − b | Window | Δ PR-AUC | 95% CI | Δ F1 | 95% CI | Decision |
+|---|---|---|---|---|---|---|---|
+| Q1 retraining value | ROLL-TN-d1 − FIX-TN | all | +0.033 | [−0.020, +0.099] | +0.056 | [+0.009, +0.123] | F1 improvement; PR-AUC n.s. |
+| Q2 late collapse | ROLL-TN-d1 − FIX-TN | late | +0.094 | [+0.041, +0.184] | +0.240 | [+0.064, +0.395] | improvement (both) |
+| Q3 fresh taint only | FRESH-T − FIX-TN | all | +0.031 | [+0.012, +0.062] | +0.029 | [+0.013, +0.054] | improvement (both) |
+
+**Answers under the pre-registered decision rule.**
+
+- **Q1: partly.** Refitting with a one-timestep label delay improves pooled F1 (+0.056). The PR-AUC gain (+0.033) is consistent across seeds, but its bootstrap CI over test timesteps includes 0, so under the rule it is not significant. The early window is unchanged (PR-AUC +0.001); the gain is in the late window.
+- **Q2: yes.** Refitting raises late-window PR-AUC from 0.055 to 0.149 and F1 from 0.055 to 0.295, both with CIs above 0. The ts 43 collapse is partly recoverable by refitting, but late-window PR-AUC stays far below the early window's 0.85.
+- **Q3: yes.** The fixed M11 model with fresher taint (labels up to *t* − 1) gains as much pooled PR-AUC as refitting (+0.031 vs +0.033; ROLL-TN-d1 − FRESH-T +0.002, n.s., exploratory). Fresher labels help even without refitting. Taint decay explains most of M11's pooled validation-to-test gap; the late window, though, needs refitting (FRESH-T late 0.092 vs ROLL 0.149).
+
+**Exploratory (unadjusted; variant B is secondary).**
+
+- **Variant B (refit on all labels ≤ *H*) is the strongest model in the project.** Pooled PR-AUC 0.848 (+0.125 over FIX-TN, +0.092 over ROLL-TN-d1, 10/10 seeds), F1 0.752, late PR-AUC 0.399, P@1000 0.804.
+  - The gain comes from training on the 4 most recent labelled timesteps, which the standard refit reserves for the threshold. E.g. ts 39: 0.819 vs 0.534; ts 48: 0.838 vs 0.668.
+  - It is above RF-165 on pooled PR-AUC (0.848 vs 0.791), but this compares **different protocols**: variant B uses labels up to *t* − 1, RF-165 trains once. It is not evidence that the screened features beat the leaky ones under equal conditions.
+  - **Its own permuted-label gate was not run.** The pre-registered gate covers the standard refit; variant B's label masking is covered only by the unit and pipeline perturbation tests.
+- **Staleness** (TN family, mean per-timestep PR-AUC over ts 35–49 at delay *d*): 0.582, 0.561, 0.542, 0.547, 0.531, 0.529, 0.512, 0.483 for *d* = 1..8. Performance falls steadily as labels age. At *d* = 8, refits train on less data than the fixed model (*H* down to 27) and score below it (pooled −0.040, 0/10).
+- **Taint under refitting:** ROLL-TN-d1 − ROLL-AbN-d1 is +0.095 PR-AUC (10/10). Taint matters more under refitting than in the fixed split (M11: +0.029), consistent with fresher taint.
+- **Ranking:** P@500 0.975 (ROLL-TN-d1), 0.980 (FRESH-T) and 0.995 (variant B), vs 0.946 for FIX-TN.
+
+**Interpretation.**
+
+- Label freshness is the dominant remaining factor on leakage-screened inputs. Fresher taint, refitting, and above all training on the most recent labelled timesteps each add more than any feature milestone after M11 (M12: +0.001).
+- The ts 43 collapse is partly a staleness effect, not only a change no model can learn. With labels up to *t* − 1 in training, late-window PR-AUC rises from 0.055 to 0.40 (variant B), still far below the early window.
+- Every rolling number assumes labels arrive one timestep (about two weeks) after the transaction. Real label delays are usually longer; the staleness curve shows the cost of each extra timestep of delay.
+
+**Disclosures.**
+
+- **Protocol:** a second protocol using test-period labels up to *t* − *d*; never comparable as a fixed-split result.
+- **Variant B:** secondary; no own permuted-label gate.
+- **Test period:** viewed in M1–M12, so M13 is confirmatory on a viewed period.
+- **Amendment** `a58bdd9`: hash normalisation only, before any fit.
+
 ## 10. Discussion
 
 ### What the evidence supports (M1 and M2 agree)
@@ -1021,6 +1104,8 @@ Q1 and Q3 are numerically the same comparison, because the re-tuned control repr
 
 15. **Causal multi-hop transaction patterns add nothing on top of taint (M12).** Forwarding chains and Mode B-style patterns (peel, sweep, fan-out, CoinJoin-like, round trips) do not improve M11 (PR-AUC +0.001, CI [−0.019, +0.020]). Real patterns beat within-timestep shuffled ones (+0.012), but only offset the cost of the extra columns. On Elliptic, peel, sweep and fan-out mark licit services, and multi-hop forwarding chains are rare in the test period (39 of 1,083 illicit transactions).
 
+16. **Under rolling retraining (M13, a second protocol), label freshness matters more than any feature added after M11.** Refitting M11 with a one-timestep label delay improves F1 (+0.056) and the late window (PR-AUC 0.055 → 0.149, F1 0.055 → 0.295; CIs above 0). Fresher taint alone matches its pooled PR-AUC gain (+0.031). Refitting on all labels up to *t* − 1 (variant B, secondary) reaches PR-AUC 0.848 and late-window 0.399. That number assumes a one-timestep label delay and is not a fixed-split result.
+
 Plausible reasons why the graph adds little, both hypotheses not tested here:
 
 - The 72 aggregated features already summarise each transaction's one-hop neighbourhood, so one or two rounds of message passing repeat information the tabular models already have.
@@ -1040,7 +1125,7 @@ It is not a new state-of-the-art detector. M5 shows that this conclusion survive
 
 ## 11. Limitations
 
-- One dataset and one temporal split.
+- One dataset and one temporal split (M13 adds a rolling protocol on the same data, which uses test-period labels up to *t* − *d* and assumes a label delay of 1–8 timesteps).
 - Validation (ts 31–34) is used for early stopping, tuning and the threshold, so validation scores are optimistic (section 5.2: validation 0.94–0.99 vs test 0.67–0.79).
 - Edges are intra-timestep, so the graph allows within-timestep lookahead by construction. This is inherent to Elliptic.
 - Capacity is not matched across architectures (RB-23). M2 reports parameter counts but does not equalise them.
@@ -1110,3 +1195,8 @@ It is not a new state-of-the-art detector. M5 shows that this conclusion survive
 | The M12 pattern columns carry transaction-level information | ✅ PR-AUC only (vs shuffled patterns +0.012, Holm p = 0.006, CI above 0; no net gain over no patterns) |
 | Mode B "suspicious" patterns (peel, sweep, fan-out) indicate illicit activity in Elliptic | ❌ (ts 1–22: peel-like 11 illicit vs 5,138 licit; sweep 12 vs 1,157; fan-out 0 vs 892; descriptive) |
 | 1→1 forwarding is more common among illicit transactions (training period) | ✅ (descriptive: 1,512 illicit vs 506 licit, ts 1–22) |
+| Rolling retraining (label delay 1) improves the fixed M11 model | ⚠️ F1 only overall (M13: +0.056, CI above 0; PR-AUC +0.033, CI includes 0); second protocol |
+| Rolling retraining partly recovers the post-ts-43 window | ✅ (M13 Q2: late PR-AUC 0.055 → 0.149, F1 0.055 → 0.295, CIs above 0; second protocol) |
+| Fresher taint alone (no refit) improves the fixed M11 model | ✅ (M13 Q3: +0.031 PR-AUC, +0.029 F1, CIs above 0; uses test-period labels up to t − 1) |
+| A leakage-screened model beats RF-165 on Elliptic | ❌ (M13 variant B 0.848 vs 0.791 compares different protocols; secondary, no own permuted-label gate) |
+| Detection degrades as labels get staler | ✅ (descriptive: mean per-timestep PR-AUC 0.58 at d = 1 → 0.48 at d = 8) |
