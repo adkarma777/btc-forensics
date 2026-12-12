@@ -1,5 +1,14 @@
 # BTxC Forensix & Hybrid Graph ML: Master Presentation & Thesis Guide
 
+> [!WARNING]
+> **Superseded (2026-12-13). Do not present the numbers or claims in this file.** It was written before the leakage audit (`docs/RESEARCH_BUG_LOG.md`). Its Mode B "real Bitcoin data" results come from synthetic CSVs whose addresses fail checksum validation (RB-13). Its GNN metrics are not validated benchmark results (RB-01, RB-05), and some claims were withdrawn (RB-12). It is kept unchanged below as a historical record.
+>
+> Current documents:
+> - `docs/BTxC_Forensix_Project_Report_revised.pdf`: the report, M1–M13.
+> - `docs/BTxC_Forensix_Project_Guide.pdf`: the viva guide.
+> - `docs/presentation/BTxC_Forensix_Presentation.tex` (Overleaf zip alongside): the slides.
+> - `docs/research/MODE_A_RESULTS_DRAFT.md`: every result with its disclosures.
+
 > **Project:** Hybrid Graph Machine Learning & Forensic Framework for Bitcoin Anti-Money Laundering (AML)  
 > **Institution:** Department of Information Technology, IIIT Allahabad  
 > **Core Pipeline:** Raw Bitcoin UTXO Data ➔ Forensic Heuristics Mining ➔ DSU Entity Resolution ➔ Anomaly Detection ➔ Hybrid Graph Neural Networks (GCN) ➔ Interactive D3.js Visual Dashboard

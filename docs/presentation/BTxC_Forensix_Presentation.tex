@@ -111,7 +111,7 @@ Can a graph neural network detect illicit Bitcoin transactions better than a pla
 \begin{enumerate}
     \item \textbf{HybridGCN}: a dual-encoder graph model that keeps each transaction's own features separate from neighbourhood messages.
     \item A \textbf{leakage-free, pre-registered evaluation protocol} (strict temporal split, train-only scaling, locked configurations, 10 seeds, exact statistical tests).
-    \item Five follow-up experiments (M1--M5), including an \textbf{Advanced HybridGCN} ablation.
+    \item Thirteen pre-registered milestones (M1--M13): an \textbf{Advanced HybridGCN} ablation, a measurement of \textbf{look-ahead leakage in the Elliptic features}, causal Mode A + B fusion, and a test of \textbf{retraining as labels arrive}.
     \item \textbf{TangleForensix}: a rule-based UTXO forensics tool with address clustering and an interactive D3.js dashboard.
 \end{enumerate}
 \end{frame}
@@ -207,7 +207,7 @@ Encode the 93 \textbf{local} and 72 \textbf{aggregated} features separately, fus
 % -----------------------------------------------------------------------------
 % 10. Roadmap
 % -----------------------------------------------------------------------------
-\begin{frame}{Experimental Roadmap (M1--M5)}
+\begin{frame}{Experimental Roadmap, Phase 1 (M1--M5)}
 \fig[0.82]{07_workflow_milestones.png}
 \end{frame}
 
@@ -280,7 +280,7 @@ Random Forest (165 features) & 0.791 & 0.773 \\
     \item Gap: HybridGCN $-$ RF $= -0.12$ PR-AUC (Holm $p = 0.008$).
 \end{itemize}
 \begin{block}{Research question}
-Why do strong tabular models still win on Elliptic? M3--M5 test this.
+Why do strong tabular models still win on Elliptic? M3--M13 test this.
 \end{block}
 \end{columns}
 \end{frame}
@@ -298,7 +298,7 @@ Why do strong tabular models still win on Elliptic? M3--M5 test this.
 \begin{frame}{Detection Over Time: The Timestep 43 Collapse}
 \fig[0.68]{10_m2_per_timestep.png}
 \vspace{-0.1cm}
-{\small Every model, graph or tabular, stops detecting illicit transactions from ts 43 onward (PR-AUC: RF 0.91 $\rightarrow$ 0.04; HybridGCN 0.80 $\rightarrow$ 0.03). This is a property of the data (concept drift), not of one model.}
+{\small Every model, graph or tabular, stops detecting illicit transactions from ts 43 onward (PR-AUC: RF 0.91 $\rightarrow$ 0.04; HybridGCN 0.80 $\rightarrow$ 0.03). This is a property of the data (concept drift), not of one model; retraining on fresh labels recovers part of it (M13).}
 \end{frame}
 
 % -----------------------------------------------------------------------------
@@ -396,6 +396,109 @@ Random Forest (M2) & 0.791 & 0.773 \\
 \end{frame}
 
 % -----------------------------------------------------------------------------
+% 18a. M6-M8
+% -----------------------------------------------------------------------------
+\begin{frame}{M6--M8: Better Selection, Stacking and Motifs}
+\begin{columns}[T]
+\column{0.52\textwidth}
+\centering
+\footnotesize
+\begin{tabularx}{\linewidth}{Xcc}
+\toprule
+\textbf{Model} & \textbf{PR-AUC} & \textbf{F1} \\
+\midrule
+M6: HybridGCN, rolling-origin selection & 0.782 & 0.728 \\
+M6: same model without the graph & 0.785 & 0.717 \\
+M7: T2G (tree score $\rightarrow$ GNN) & 0.800 & 0.796 \\
+M7: T2G's own tree alone & 0.794 & 0.813 \\
+M8: RF + 19 structural/motif features & 0.792 & 0.789 \\
+\midrule
+Random Forest (165 features) & 0.791 & 0.773 \\
+\bottomrule
+\end{tabularx}
+\column{0.46\textwidth}
+\small
+\begin{itemize}
+    \item \textbf{M6}: selecting on 4 rolling windows makes HybridGCN much stronger (+0.056), but the graph adds nothing.
+    \item \textbf{M7}: the only model to beat RF (PR-AUC +0.014, 10/10 seeds), but controls put the gain in the \textbf{tree}, not the graph.
+    \item \textbf{M8}: peel and hub motifs differ by class, yet add nothing to RF.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 18b. Dataset leakage (M9)
+% -----------------------------------------------------------------------------
+\begin{frame}{The Dataset Itself Leaks (M9--M11)}
+\begin{columns}[T]
+\column{0.60\textwidth}
+\fig[0.74]{21_leakage_screen.png}
+\column{0.38\textwidth}
+\small
+\begin{itemize}
+    \item \v{S}af\'{a}\v{r} et al.\ (2026): 108 Elliptic columns are computed with data from \textbf{after} the test period.
+    \item Removing them: RF $0.791 \rightarrow 0.598$, HybridGCN $0.668 \rightarrow 0.271$.
+    \item Causal Mode B address features (via Elliptic++ edge lists) win back part of the loss: \textbf{0.649} (M9).
+\end{itemize}
+\begin{alertblock}{Consequence}
+M1--M8 numbers are results on the published features, not leakage-free estimates.
+\end{alertblock}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 18c. M10-M12
+% -----------------------------------------------------------------------------
+\begin{frame}{M10--M12: Detection Without Look-Ahead}
+\begin{columns}[T]
+\column{0.52\textwidth}
+\centering
+\footnotesize
+\begin{tabularx}{\linewidth}{lXc}
+\toprule
+\textbf{Milestone} & \textbf{Added (all causal)} & \textbf{PR-AUC} \\
+\midrule
+M9 & RF + 16 address features & 0.649 \\
+M10 & gradient boosting + same-week neighbours + 5 address flags & 0.694 \\
+\textbf{M11} & \textbf{+ address taint from earlier labels} & \textbf{0.723} \\
+M12 & + forwarding / peel / sweep patterns & 0.724 \\
+\bottomrule
+\end{tabularx}
+
+\vspace{0.1cm}
+{\footnotesize Leakage-screened inputs, test ts 35--49, 10 seeds.}
+\column{0.46\textwidth}
+\small
+\begin{itemize}
+    \item \textbf{M11}: ``this money came from an address already known to be bad''; only earlier weeks' labels, never a test label. Passed a permuted-label leakage gate.
+    \item Shuffled-label control: the gain vanishes, so it is the \textbf{identity} of bad addresses that matters.
+    \item \textbf{M12}: Mode B's chain patterns add nothing (+0.001); peel/sweep shapes are mostly licit in Elliptic.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% 18d. M13 retraining
+% -----------------------------------------------------------------------------
+\begin{frame}{M13: Retraining as Labels Arrive (Second Protocol)}
+\begin{columns}[T]
+\column{0.60\textwidth}
+\fig[0.74]{20_m13_label_delay.png}
+\column{0.38\textwidth}
+\small
+\begin{itemize}
+    \item Refit the M11 model at every test timestep $t$ on labels up to $t - d$ (label delay $d$); nothing re-tuned.
+    \item Delay 1: F1 +0.056, after ts 43 PR-AUC $0.055 \rightarrow 0.149$.
+    \item Refit on \emph{all} known labels: \textbf{0.848}, passes its own leakage gate (M13b).
+    \item At delay 4--8 (2--4 months) the gain is $\le 0.03$, not significant.
+\end{itemize}
+\begin{alertblock}{Not a benchmark result}
+Uses test-period labels, so never compare with RF-165.
+\end{alertblock}
+\end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
 % 19. Conclusions
 % -----------------------------------------------------------------------------
 \begin{frame}{Conclusions}
@@ -405,12 +508,14 @@ Random Forest (M2) & 0.791 & 0.773 \\
     \item The graph branch matters inside HybridGCN: removing it lowers performance (M5).
     \item A \textbf{reproducible, leakage-free protocol}: same code and seed give bit-identical results.
     \item Mode B gives explainable, label-free forensics with an interactive dashboard.
+    \item Causal Mode A + B fusion: best model without look-ahead columns reaches \textbf{0.723} (M11), about two thirds of the leakage loss recovered.
 \end{itemize}
 \end{exampleblock}
 \begin{alertblock}{What did not}
 \begin{itemize}
-    \item Random Forest (0.791) remains the best detector on Elliptic; graph features (M3), ensembles (M4) and architecture upgrades (M5) did not close the gap.
-    \item Every model fails after timestep 43.
+    \item Random Forest (0.791) remains the best detector on the published features; no graph model beat it (M3--M8).
+    \item Those features leak: without them every model drops (RF $-0.19$ PR-AUC).
+    \item Every model fails after timestep 43; retraining helps only while labels are fresh (M13).
 \end{itemize}
 \end{alertblock}
 \end{frame}
@@ -426,17 +531,18 @@ Random Forest (M2) & 0.791 & 0.773 \\
 \begin{itemize}
     \item One dataset, one temporal split
     \item Short validation window (4 timesteps) makes model selection unreliable
-    \item Elliptic has no addresses or amounts, so Mode B and Mode A cannot be joined
-    \item Mode B demonstrated on synthetic data
+    \item The test period (ts 35--49) has been viewed in every milestone
+    \item Elliptic records no label dates, so real label delays are unknown (M13)
+    \item Mode B demonstrated on synthetic data; no amounts in the address join
 \end{itemize}
 \column{0.48\textwidth}
 \textbf{Future work}
 \small
 \begin{itemize}
-    \item Rolling or longer validation windows
-    \item Drift detection and periodic retraining after ts 43
-    \item Richer aggregators (max, SD) and temporal GNNs
-    \item Apply Mode B to real UTXO data; datasets with addresses (e.g.\ Elliptic++)
+    \item A fresh holdout for the locked M11 model
+    \item Data with real label dates, to measure the delay that matters
+    \item Drift detection alongside retraining after ts 43
+    \item Apply Mode B to real UTXO data rebuilt from the ledger
 \end{itemize}
 \end{columns}
 \end{frame}
