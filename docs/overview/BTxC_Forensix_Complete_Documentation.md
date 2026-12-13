@@ -76,7 +76,7 @@ The goal is to infer **entity ownership** and detect **illicit behaviour** (mone
 ## 3. Elliptic Dataset – Structure and Statistics {#3-elliptic-dataset-structure-and-statistics}
 
 The **Elliptic AML benchmark** (downloaded under `data/elliptic_bitcoin_dataset/`) consists of three CSV files:
-1. `elliptic_txs_features.csv` – 203 769 rows, 165 columns (2 metadata + 163 features). Columns 0 and 1 are `txId` and `timestep`; columns 2‑94 are **local features** (93), columns 95‑166 are **aggregated features** (72).
+1. `elliptic_txs_features.csv` – 203 769 rows, 167 columns (2 metadata + 165 features). Columns 0 and 1 are `txId` and `timestep`; columns 2‑94 are **local features** (93), columns 95‑166 are **aggregated features** (72).
 2. `elliptic_txs_classes.csv` – mapping of `txId` → class (`1` illicit, `2` licit, `unknown`).
 3. `elliptic_txs_edgelist.csv` – directed edges `src_txId, dst_txId` representing fund flow.
 

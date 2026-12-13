@@ -46,7 +46,7 @@ class TemporalSplitConfig:
 @dataclass
 class ModelConfig:
     architecture: str = "GCN"
-    in_dim: int = 166
+    in_dim: int = 165  # 93 local + 72 aggregated; informational only (runners infer the dimension from data; RB-08)
     hidden_dim: int = 64
     out_dim: int = 2
     num_layers: int = 2

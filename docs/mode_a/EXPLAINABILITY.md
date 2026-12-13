@@ -4,16 +4,18 @@
 **Author:** Senior Graph Machine Learning Research Engineer & Bitcoin Forensics Architect  
 **Date:** November 2026
 
+> **Status (2026-12-13, RB-12):** the case reports described here are investigative leads, not evidence. They have not been validated against any legal admissibility standard, and an earlier description of them as "court-admissible" is withdrawn. Attributions describe model sensitivity, not causation. The Elliptic features are anonymised, and local features 23-94 are look-ahead address aggregates (RB-26), so attributions to them carry no real-world meaning. Current results: `docs/research/MODE_A_RESULTS_DRAFT.md`.
+
 ---
 
 ## 1. Regulatory Context and Evidentiary Necessity
 
 In criminal and regulatory cryptocurrency forensics, deploying a machine learning model as a "black box" is unacceptable:
-1. **Legal Admissibility (Daubert / Frye Standards):** Financial intelligence submitted to judicial authorities requires documented scientific validity, known error rates, and explainable decision pathways.
+1. **Legal standards (context only):** financial intelligence submitted to judicial authorities requires documented scientific validity, known error rates and explainable decision pathways (e.g. Daubert / Frye). This project does **not** claim to meet those standards; it reports model sensitivity to support a human investigator.
 2. **Regulatory Compliance (FATF & FinCEN):** Anti-Money Laundering (AML) and Counter-Terrorist Financing (CFT) guidelines mandate that flagged transactions have clear Suspicious Activity Report (SAR) narratives detailing why an alert was triggered.
 3. **Forensic Actionability:** An investigator cannot freeze an address solely based on a scalar probability $\hat{y} = 0.94$. They require specific evidentiary facts: *Was this flagged due to rapid peel chains, abnormal transaction fees, or direct adjacency to tainted darknet mixing clusters?*
 
-BTxC Forensix implements an end-to-end Explainable AI (XAI) pipeline designed to translate complex graph neural convolutions into auditable forensic evidence.
+BTxC Forensix implements an end-to-end Explainable AI (XAI) pipeline designed to translate graph neural network decisions into auditable investigative leads.
 
 ---
 
@@ -72,9 +74,9 @@ If the attribution is faithful, $\Delta p_{\text{illicit}}$ will be substantial 
 
 ---
 
-## 5. Structured 10-Point Court-Admissible Forensic Docket
+## 5. Structured 10-Point Forensic Case Report (Investigative Lead)
 
-For every flagged transaction, `src/explain.py` generates a structured, court-admissible forensic docket (`generate_forensic_case_report`):
+For every flagged transaction, `mode_a_elliptic/explain.py` generates a structured case report (`generate_forensic_case_report`). It is a lead for a human investigator, not evidence (RB-12):
 
 ```markdown
 ================================================================================

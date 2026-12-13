@@ -2,8 +2,8 @@
 
 The legacy cross-mode pipeline moved to archive/run_full_elliptic_pipeline.py (git mv, unchanged).
 It is scientifically INVALID (RB-03/RB-04: Elliptic edges treated as UTXO transactions) and kept
-only for provenance. WARNING: its default --output-dir is the FROZEN legacy output/ directory;
-running it with defaults overwrites the historical artifacts. Use --output-dir outputs/legacy_run/.
+only for provenance. Its --output-dir now defaults to outputs/legacy_run/ and it refuses the
+frozen legacy output/ directory (RB-04 guard, 2026-12-13; it used to default to output/).
 This file only keeps the old command `python scripts/run_full_elliptic_pipeline.py` working.
 It contains no logic.
 """

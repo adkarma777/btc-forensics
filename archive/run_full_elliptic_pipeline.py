@@ -144,10 +144,19 @@ def main() -> None:
     )
     parser.add_argument(
         "--output-dir",
-        default=r"C:\Users\advis\Documents\btc-forensics\output",
-        help="Directory where results, dashboard, and tensors will be saved",
+        default="outputs/legacy_run",
+        help="Directory where results, dashboard, and tensors will be saved (never the frozen output/)",
     )
     args = parser.parse_args()
+
+    # RB-04 safety guard (2026-12-13). The default used to be the frozen legacy output/ directory,
+    # so a default run overwrote the historical artifacts. The pipeline itself stays archived and
+    # scientifically invalid (RB-03/RB-04); only the default and this guard changed.
+    _frozen = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "output"))
+    _target = os.path.realpath(args.output_dir)
+    if _target == _frozen or _target.startswith(_frozen + os.sep):
+        raise SystemExit(f"Refusing to write into the frozen legacy directory {_frozen} (RB-04). "
+                         "Pass --output-dir outputs/legacy_run/.")
 
     # ------------------------------------------------------------------
     # 1️⃣ Load the Elliptic CSVs (features, classes, edgelist)

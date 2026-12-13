@@ -18,7 +18,7 @@ temporal_split:
 
 model:
   architecture: "GCN"
-  in_dim: 166               # Elliptic benchmark feature dim (or 29 for hybrid raw)
+  in_dim: 165               # Elliptic: 93 local + 72 aggregated (txId, timestep excluded); informational, runners infer it (RB-08)
   hidden_dim: 64
   out_dim: 2
   num_layers: 2

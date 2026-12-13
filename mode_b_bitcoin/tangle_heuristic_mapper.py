@@ -10,6 +10,16 @@ BTxC Forensix). Implements:
   Algorithm 4  — Address Clustering              (§II-D, Disjoint Set Union)
   IsSweep      — sweep transaction predicate     (§II-E)
   IsWashTrading — wash-trading predicate         (§II-F)
+  Extra descriptive detectors: peeling chains (value-linked multi-hop walk),
+  repeated input addresses, double tagging (time-windowed output-address reuse),
+  dust attacks (dust_attack.py).
+
+Scope (RB-09): the peeling, dust and double-tagging detectors and the final
+clusters use the WHOLE dataset, including transactions after the one being
+flagged. They are descriptive forensic annotations, not causal features; do not
+feed them to a model evaluated over time. Causal (prefix-only) variants of the
+chain/peel/sweep patterns exist for Mode A in mode_a_elliptic/pattern_features.py
+(M12, which found they add nothing on Elliptic).
 
 Input:   transactions CSV produced by tangle_dataset_generator.py
 Output:  results JSON consumed by tangle_renderer.py — contains per-tx
@@ -30,6 +40,8 @@ from typing import Dict, List, Optional, Set, Tuple
 from mode_b_bitcoin.dust_attack import detect_dust_attacks
 
 LARGE_VALUE_THRESHOLD = 0.85   # paper threshold t for Algorithm 2
+PEELING_CHAIN_MIN_LEN = 3      # minimum number of value-linked peel hops for a peeling chain
+DOUBLE_TAGGING_WINDOW_SEC = 3600
 
 
 # ─── Transaction record ──────────────────────────────────────────────────────
@@ -236,100 +248,136 @@ def _is_peel_link(tx: Transaction) -> Tuple[int, str]:
 
 def detect_peeling_chains(
     transactions: List[Transaction],
+    min_len: int = PEELING_CHAIN_MIN_LEN,
 ) -> Dict[int, str]:
     """
-    Detect peeling chain candidates and return {tx_id: change_address}.
+    Detect peeling chains and return {tx_id: remainder (change) address}.
 
-    A tx is flagged if:
-      1. Exactly 1 input and 2 outputs, with the larger output strictly
-         dominating (peel shape — see _is_peel_link).
-      2. The larger output (remainder/change) is NOT the same address as
-         the input (no address reuse — those are self-sends, not peels).
-      3. The remainder address is later spent as an input in at least one
-         other transaction in the dataset (confirming the chain continues).
+    1. A *peel hop* has one input and two outputs, the larger (remainder)
+       strictly dominating the smaller payment (_is_peel_link).
+    2. Hops are linked by value carry-forward: the successor of hop T is the
+       first LATER transaction (list order = chronological order) whose single
+       input is T's remainder address AND carries exactly T's remainder value.
+       Address reuse (remainder sent back to the input address) is allowed:
+       real chains often reuse one address, which is why the link is by value.
+    3. A tx is flagged only if it belongs to a run of at least `min_len` linked
+       hops. A lone spend-with-change is not a peeling chain.
+
+    (RB-07, fixed 2026-12-13: the previous version flagged any single hop whose
+    remainder address appeared as an input anywhere in the dataset, even
+    earlier, and excluded address reuse; it did not walk chains at all.)
+    Non-causal: uses later transactions (see the module docstring, RB-09).
     """
-    # all addresses that appear as inputs anywhere in the dataset
-    all_input_addrs: Set[str] = {a for tx in transactions for a in tx.input_addresses}
+    pos_of: Dict[Tuple[str, int], List[int]] = {}   # (addr, value) -> positions of 1-input txs
+    for i, tx in enumerate(transactions):
+        if len(tx.input_addresses) == 1:
+            pos_of.setdefault((tx.input_addresses[0], tx.input_values[0]), []).append(i)
 
-    chain_map: Dict[int, str] = {}
-    for tx in transactions:
+    hop_rem: Dict[int, Tuple[str, int]] = {}
+    for i, tx in enumerate(transactions):
         ok, rem_a = _is_peel_link(tx)
-        if not ok:
-            continue
-        if rem_a == tx.input_addresses[0]:
-            continue  # address reuse: change goes back to sender's own address
-        if rem_a in all_input_addrs:
-            chain_map[tx.id] = rem_a
+        if ok:
+            hop_rem[i] = (rem_a, max(tx.output_values))
 
-    return chain_map
+    # Each hop links to at most one successor hop; group hops into chains (union-find on positions).
+    parent = {i: i for i in hop_rem}
+
+    def root(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, key in hop_rem.items():
+        nxt = next((j for j in pos_of.get(key, []) if j > i), None)
+        if nxt is not None and nxt in hop_rem:
+            ri, rj = root(i), root(nxt)
+            if ri != rj:
+                parent[max(ri, rj)] = min(ri, rj)
+
+    size: Dict[int, int] = {}
+    for i in hop_rem:
+        r = root(i)
+        size[r] = size.get(r, 0) + 1
+
+    return {transactions[i].id: hop_rem[i][0] for i in sorted(hop_rem) if size[root(i)] >= min_len}
 
 
 # ─── Algorithm 4: Address clustering with heuristics 1–3 ─────────────────────
 
-# ─── New Heuristic: Double‑Spending detection ────────────────────────────────────────
+# ─── Repeated input address ──────────────────────────────────────────────────
 
-def detect_double_spending(tx: Transaction) -> Tuple[int, str]:
-    """Detect duplicate input addresses within a single transaction.
+def detect_repeated_input_address(tx: Transaction) -> Tuple[int, str]:
+    """Flag a transaction that spends several UTXOs held by the same address.
 
-    Simple proxy for double‑spending: if the same address appears more than once
-    in ``tx.input_addresses`` it suggests the transaction is trying to spend the
-    same UTXO twice (or multiple UTXOs from the same address). Returns ``(1, "")``
-    when a duplicate is found, otherwise ``(0, "")``.
+    This is address reuse, NOT double spending: a real double spend is two
+    conflicting transactions spending the same outpoint, which a valid chain
+    never contains and which cannot be seen from addresses alone. (RB-07: this
+    was called detect_double_spending and its flag "double_spending".)
+    Returns (1, "") if an input address repeats, else (0, "").
     """
     if len(tx.input_addresses) != len(set(tx.input_addresses)):
         return (1, "")
     return (0, "")
 
-# ─── New Heuristic: Double‑Tagging detection ───────────────────────────────────────
+
+detect_double_spending = detect_repeated_input_address  # deprecated name, kept for old imports
+
+# ─── Double tagging (time-windowed output-address reuse) ─────────────────────
+
+def _parse_timestamp(ts: str) -> Optional[float]:
+    """Seconds since the epoch from a UNIX-epoch string or an ISO-8601 time; None if neither."""
+    from datetime import datetime, timezone
+    try:
+        return float(int(ts))
+    except (TypeError, ValueError):
+        pass
+    try:
+        dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.timestamp()
+
 
 def detect_double_tagging(
     transactions: List[Transaction],
     results: Dict[int, "HeuristicResult"],
-    time_window_sec: int = 3600,
+    time_window_sec: int = DOUBLE_TAGGING_WINDOW_SEC,
 ) -> None:
-    """Flag transactions that receive funds from two distinct input addresses
-    to the same output address within a short time window.
+    """Flag pairs of transactions that pay the same output address from two
+    different input-address sets within `time_window_sec` of each other.
 
-    The function mutates the ``results`` mapping in‑place, adding the flag
-    ``"double_tagging"`` to any transaction that participates in such a pattern.
-    The implementation is lightweight: it groups transactions by output address
-    and then checks whether the sets of input addresses differ. Timestamp handling
-    uses simple integer conversion of the ``timestamp`` field assuming it is a
-    UNIX epoch string; if conversion fails the temporal check is ignored.
+    Mutates ``results`` in place (flag ``"double_tagging"``, replacing
+    ``"normal"``). A pair is flagged only if BOTH timestamps parse (UNIX epoch
+    or ISO-8601). Bitcoin-CSV input has no timestamps (the loader stores a row
+    index), so this detector never fires on it. (RB-07, fixed 2026-12-13:
+    unparseable timestamps used to become 0, so the window was silently ignored
+    and every reuse of an output address was flagged.)
     """
-    # Helper to safely parse timestamps to ints (seconds since epoch).
-    def parse_ts(ts: str) -> int:
-        try:
-            return int(ts)
-        except Exception:
-            return 0
-
-    # Map output address -> list of (tx_id, input_set, ts)
-    out_map: Dict[str, List[Tuple[int, Set[str], int]]] = {}
+    out_map: Dict[str, List[Tuple[int, Set[str], float]]] = {}
     for tx in transactions:
-        ts = parse_ts(tx.timestamp)
+        ts = _parse_timestamp(tx.timestamp)
+        if ts is None:
+            continue
         inp_set = set(tx.input_addresses)
-        for out_addr in tx.output_addresses:
+        for out_addr in dict.fromkeys(tx.output_addresses):
             out_map.setdefault(out_addr, []).append((tx.id, inp_set, ts))
 
-    for out_addr, entries in out_map.items():
-        if len(entries) < 2:
-            continue
-        # Compare each pair of entries.
+    for entries in out_map.values():
         for i in range(len(entries)):
             tx_i, inp_i, ts_i = entries[i]
             for j in range(i + 1, len(entries)):
                 tx_j, inp_j, ts_j = entries[j]
-                # Require distinct input address sets.
-                if inp_i == inp_j:
+                if inp_i == inp_j or abs(ts_i - ts_j) > time_window_sec:
                     continue
-                # Temporal proximity condition.
-                if time_window_sec and abs(ts_i - ts_j) > time_window_sec:
-                    continue
-                # Flag both transactions.
                 for tx_id in (tx_i, tx_j):
-                    if "double_tagging" not in results[tx_id].flags:
-                        results[tx_id].flags.append("double_tagging")
+                    flags = results[tx_id].flags
+                    if "double_tagging" not in flags:
+                        if flags == ["normal"]:
+                            flags.clear()
+                        flags.append("double_tagging")
 
 
 @dataclass
@@ -360,6 +408,7 @@ def cluster_and_analyze(
     """
     ds = DisjointSet()
     H: Set[str] = set()
+    first_seen: Dict[str, None] = {}   # addresses in order of first appearance (ordered set)
     results: Dict[int, HeuristicResult] = {}
 
     # Detect actual peeling chains and dust attacks up front (single pass each).
@@ -382,10 +431,10 @@ def cluster_and_analyze(
         f2, addr2 = large_value_examiner(tx)
         # Heuristic 3 (uses H *before* this tx is folded in)
         f3, addr3 = first_time_recipient(tx, H)
-        # New Heuristic: Double‑Spending detection
-        f_ds, _ = detect_double_spending(tx)
-        if f_ds:
-            res.flags.append("double_spending")
+        # Repeated input address (address reuse; formerly mislabelled "double_spending", RB-07)
+        f_rep, _ = detect_repeated_input_address(tx)
+        if f_rep:
+            res.flags.append("repeated_input_address")
         # Peeling chain — membership in a real >= PEELING_CHAIN_MIN_LEN chain
         if tx.id in peeling_chain_map:
             f_pc, addr_pc = 1, peeling_chain_map[tx.id]
@@ -429,6 +478,7 @@ def cluster_and_analyze(
         # Add all addresses of this tx to H (line 11).
         H.update(tx.input_addresses)
         H.update(tx.output_addresses)
+        first_seen.update(dict.fromkeys(tx.input_addresses + tx.output_addresses))
 
         # tag remaining txs as "normal" if no heuristic fired and not a sweep
         if not res.flags:
@@ -436,10 +486,12 @@ def cluster_and_analyze(
 
         results[tx.id] = res
 
-    # 3) Build cluster dictionary C (lines 12-18).
+    # 3) Build cluster dictionary C (lines 12-18). Cluster IDs follow the first
+    #    appearance of each cluster's earliest address, so they are deterministic
+    #    (RB-15: iterating the set H made them depend on PYTHONHASHSEED).
     clusters: Dict[int, Set[str]] = {}
     root_to_cid: Dict[str, int] = {}
-    for a in H:
+    for a in first_seen:
         root = ds.find_root(a)
         if root not in root_to_cid:
             root_to_cid[root] = len(root_to_cid)
@@ -669,7 +721,7 @@ def main() -> None:
     print(f"[done]    wrote {args.output}")
     print(f"          {len(clusters)} clusters covering {len(H)} addresses")
     for fl in ("normal", "sweep", "wash_trading", "peeling_chain",
-               "dust_attack", "dust_linkage",
+               "dust_attack", "dust_linkage", "repeated_input_address", "double_tagging",
                "excess_input_filter", "large_value_examiner", "first_time_recipient"):
         print(f"          {fl:<24} {flag_counts.get(fl, 0)}")
 

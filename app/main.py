@@ -77,7 +77,7 @@ MODES: Dict[str, Dict[str, object]] = {
             "integrate": Command("mode_a_elliptic.elliptic_integration",
                                  "Elliptic benchmark with transaction-level predictions and explanations (TRAINS MODELS)."),
             "ablate": Command("mode_a_elliptic.ablations",
-                              "Feature/graph ablations. KNOWN BROKEN: fails to import (RB-16, pre-existing)."),
+                              "Exploratory feature/graph ablations A-G (untuned M1 defaults; not a benchmark; RB-16 fixed)."),
             "audit-data": Command("mode_a_elliptic.audit_dataset",
                                   "Audit the Elliptic dataset and write outputs/mode_a/dataset_statistics.json. "
                                   "Usage: audit-data [DATA_DIR].", parses_args=False),
@@ -102,7 +102,7 @@ MODES: Dict[str, Dict[str, object]] = {
             "make-demo-data": Command("mode_b_bitcoin.generate_presentation_dataset",
                                       "Generate a SYNTHETIC demo CSV (default outputs/mode_b/btc_presentation.csv)."),
             "train-npz": Command("mode_b_bitcoin.experimental.train_npz",
-                                 "EXPERIMENTAL, NOT VALIDATED: GNN on the heuristic NPZ (circular labels, RB-05)."),
+                                 "EXPERIMENTAL: SparseGCN imitating the heuristic label from raw columns; not detection (RB-05)."),
         },
     },
 }

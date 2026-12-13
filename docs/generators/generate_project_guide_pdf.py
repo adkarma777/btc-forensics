@@ -1608,8 +1608,9 @@ def build(stats: Dict[str, Any], tune: Dict[str, Any], m1: Dict[str, Any], repro
                     [5.2, 11.2]),
               Spacer(1, 8),
               box("An independent re-computation of the M1 results (docs/research/M1_INDEPENDENT_VERIFICATION_REPORT.md) "
-                  "gave the verdict <b>PASS WITH LIMITATIONS</b>. Known open gaps are tracked in docs/RESEARCH_BUG_LOG.md "
-                  "(RB-01 to RB-25), for example RB-25: the leakage tests do not yet cover every runner at full settings.",
+                  "gave the verdict <b>PASS WITH LIMITATIONS</b>. Known gaps are tracked in docs/RESEARCH_BUG_LOG.md "
+                  "(RB-01 to RB-26). Since 2026-12-13 none is open; the remaining limits are capacity matching (RB-23) and the "
+                  "look-ahead columns inside the Elliptic data (RB-26).",
                   bg=OK_BG),
               Spacer(1, 6),
               box("These safeguards protect the <b>pipeline</b>. They cannot fix the <b>dataset</b>: Safar et al. (2026) showed "
@@ -2065,8 +2066,8 @@ def build(stats: Dict[str, Any], tune: Dict[str, Any], m1: Dict[str, Any], repro
                       "tests on a viewed period, not fresh holdouts.",
                       "The computing environment matters at the 0.005 level: RF-165 gave PR-AUC 0.791 on the laptop (M2) and 0.786 "
                       "on Kaggle (M7). Small differences should only be read from same-environment comparisons (M7).",
-                      "Leakage tests do not cover every runner at full settings (RB-25). The old ablation script is "
-                      "broken (RB-16) and superseded by the M1 feature-matched grid."])
+                      "The leakage tests run on a synthetic fixture. They cover every runner at full settings (RB-25), but no "
+                      "code test can remove leakage that is inside the data itself (RB-26)."])
     story += [P("13.3 Claims checklist", H2), table(text["claims"], [12.4, 4.0]), PageBreak()]
 
     # 13 Structure & run

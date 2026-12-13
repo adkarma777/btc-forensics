@@ -237,7 +237,7 @@ def run_deep_verification():
     print("  [PASS] Integrated Gradients 20-step path integration converged")
     print(f"  [PASS] Ego-subgraph extracted: {subgraph['subgraph_node_count']} nodes, {len(subgraph['edges'])} edges")
     print(f"  [PASS] Counterfactual perturbation shift: Delta p = {faithfulness['prob_shift_delta']:+.4f}")
-    print("  [PASS] 10-point court-admissible forensic docket successfully generated")
+    print("  [PASS] 10-point forensic case report (investigative lead, not evidence) generated")
     report["Section_H_Explainability"] = "PASS"
 
     # ─────────────────────────────────────────────────────────────────────────────

@@ -361,7 +361,7 @@ def build_pdf(filename: str = "Hybrid_Graph_ML_Bitcoin_Forensics_Master_Guide.pd
 
     # ── SECTION 6: EMPIRICAL BENCHMARKS & ABLATION STUDIES ───────────────────
     story.append(Paragraph("6. Empirical Benchmark & Ablation Study Results", style_h1))
-    story.append(Paragraph("Evaluated using a strict <b>Chronological Temporal Split</b> ($t \\le 34$ training, $t \\ge 35$ testing) to guarantee zero future data leakage:", style_body))
+    story.append(Paragraph("Evaluated using a strict <b>Chronological Temporal Split</b> ($t \\le 30$ training, 31-34 validation, $t \\ge 35$ testing), tested for test-label, future-feature and future-edge leakage (the Elliptic features themselves contain look-ahead aggregates, RB-26):", style_body))
 
     bench_table_data = [
         [Paragraph("Model Architecture", style_table_head), Paragraph("Accuracy", style_table_head), Paragraph("Precision", style_table_head), Paragraph("Recall (Illicit)", style_table_head), Paragraph("F1-Score", style_table_head), Paragraph("ROC-AUC", style_table_head)],
@@ -405,7 +405,7 @@ def build_pdf(filename: str = "Hybrid_Graph_ML_Bitcoin_Forensics_Master_Guide.pd
 
     q3 = (
         "<b>Q3: How do you prevent data leakage during model evaluation?</b><br/>"
-        "<i>Answer:</i> Random k-fold cross-validation causes severe lookahead bias because the model learns from future transactions to predict past ones. We enforce a strict chronological temporal split ($t \\le 34$ for training, $t \\ge 35$ for testing), exactly following Weber et al. (2019)."
+        "<i>Answer:</i> Random k-fold cross-validation causes severe lookahead bias because the model learns from future transactions to predict past ones. We enforce a strict chronological temporal split ($t \\le 30$ for training, 31-34 for validation, $t \\ge 35$ for testing); Weber et al. (2019) train on 1-34 and test on 35-49."
     )
     story.append(Spacer(1, 10))
     story.append(PageBreak())

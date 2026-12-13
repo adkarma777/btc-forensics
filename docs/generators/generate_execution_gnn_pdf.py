@@ -462,7 +462,7 @@ def build_gnn_execution_pdf(filename: str = "execution_gnn.pdf") -> str:
         [
             Paragraph("<b>3. Test Set<br/>(New Unseen Data)</b>", style_table_cell),
             Paragraph("Timesteps 35 to 49<br/>(Future Unseen)", style_table_cell),
-            Paragraph("Strictly simulates incoming new transactions in production. Evaluates real-world generalization with ZERO leakage.", style_table_cell),
+            Paragraph("Strictly simulates incoming new transactions in production. Evaluates generalization to later timesteps without test-label, future-feature or future-edge leakage (as tested; the Elliptic features themselves contain look-ahead aggregates, RB-26).", style_table_cell),
         ],
     ]
     t_split = Table(split_table_data, colWidths=[110, 110, 296])

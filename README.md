@@ -14,7 +14,7 @@ The project has two independent modules plus shared infrastructure:
 - `shared/` holds only infrastructure that both modes use: seeding, metrics and threshold search, reporting, sparse adjacency, generic GCN/MLP layers, FocalLoss.
 - `app/main.py` is the single CLI that selects a mode.
 
-> **Research status: read before citing.** The Elliptic features contain look-ahead address aggregates (Šafář et al., 2026), so results on the full 165 features are not leakage-free estimates. The E1–E6 checkpoints in `checkpoints/mode_a/historical/` were trained with test labels and are invalid as test results. The Mode B CSVs in `data/mode_b/synthetic/` are synthetic. Open issues: `docs/RESEARCH_BUG_LOG.md`.
+> **Research status: read before citing.** The Elliptic features contain look-ahead address aggregates (Šafář et al., 2026), so results on the full 165 features are not leakage-free estimates. The E1–E6 checkpoints in `checkpoints/mode_a/historical/` were trained with test labels and are invalid as test results. The Mode B CSVs in `data/mode_b/synthetic/` are synthetic. Bug log: `docs/RESEARCH_BUG_LOG.md`; which documents are current: `docs/README.md`.
 
 ---
 
@@ -39,7 +39,7 @@ python -m app.main mode-a train --epochs 100 --seeds 42 123   # multi-seed bench
 python -m app.main mode-a verify-leakage                      # adversarial leakage suite (synthetic data)
 ```
 
-`mode-a ablate` is currently broken (RB-16).
+`python -m app.main mode-a ablate` runs exploratory feature/graph ablations at untuned M1 defaults (repaired 2026-12-13, RB-16); its numbers are not benchmark results.
 
 ### Mode B: raw Bitcoin forensics
 

@@ -57,7 +57,7 @@ Unknown transactions are used as graph nodes but never contribute to the loss or
 - **Graph at inference:** each period uses only edges among nodes up to that period. On Elliptic this is numerically neutral, because every edge is within one timestep (bug RB-18 fixed and verified).
 - **Loss:** focal loss over labeled training nodes only.
 - **Threshold:** maximises validation F1 over [0.05, 0.95]; test metrics use that fixed threshold.
-- **Leakage tests:** production-level tests perturb test labels, test features and future edges and check that training-period outputs do not change (`mode_a_elliptic/tests/test_production_leakage.py`; coverage gaps listed as RB-25).
+- **Leakage tests:** production-level tests perturb test labels, test features and future edges and check that training-period outputs do not change (`mode_a_elliptic/tests/test_production_leakage.py`; since M2 they cover every runner's probabilities and weights at benchmark settings, RB-25).
 
 Validation is used for early stopping, tuning and the threshold, so validation scores are optimistic. The test period is never used for any choice.
 
@@ -1188,7 +1188,7 @@ It is not a new state-of-the-art detector. M5 shows that this conclusion survive
 - M5 is post hoc (disclosed). Its validation-only selection proved unreliable (ρ = −0.40 between validation and test rankings), so the V7 composition, chosen by the pre-registered validation rule, is not the best test configuration. Picking V5 after seeing the test would be test-set selection and is not done.
 - M5 ran on a laptop and Kaggle CPU kernels (Python 3.12 vs 3.13, same pinned libraries). Cross-machine agreement is about 1e-4, not bit-identical; same-machine retrains are bit-identical.
 - In M5, most V0, V1, V3 and V4 final runs reached the 200-epoch cap.
-- Leakage tests do not yet cover every runner at full benchmark settings (RB-25). The old ablation script is broken (RB-16) and superseded by the M1 feature-matched grid.
+- The leakage tests are regression tests on a synthetic fixture with cross-timestep edges; they cover all six runners, on probabilities and weights, at short and benchmark settings (RB-25, resolved in M2). They cannot detect leakage that is inside the data itself (RB-26). The ablation script was repaired (RB-16) but is exploratory and untuned; the M1 feature-matched grid is the reference.
 - **Reproducibility (RB-22):**
   - All 100 saved checkpoints were reloaded and re-scored. Test and validation probabilities, thresholds and metric thresholds are bit-identical (max abs diff 0.0), and the refitted scaler is identical.
   - From-scratch retrain of seed 42 for all 10 configurations (`outputs/mode_a/runs/m2_repro_retrain_20261116_065325/`): predictions are bit-identical to the final run (max abs diff 0.0 for every configuration). The pipeline is deterministic on this machine and software stack; other hardware or library versions were not tested.

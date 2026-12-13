@@ -110,7 +110,7 @@ Can a graph neural network detect illicit Bitcoin transactions better than a pla
 \textbf{Contributions}
 \begin{enumerate}
     \item \textbf{HybridGCN}: a dual-encoder graph model that keeps each transaction's own features separate from neighbourhood messages.
-    \item A \textbf{leakage-free, pre-registered evaluation protocol} (strict temporal split, train-only scaling, locked configurations, 10 seeds, exact statistical tests).
+    \item A \textbf{leakage-tested, pre-registered evaluation protocol} (strict temporal split, train-only scaling, locked configurations, 10 seeds, exact statistical tests).
     \item Thirteen pre-registered milestones (M1--M13): an \textbf{Advanced HybridGCN} ablation, a measurement of \textbf{look-ahead leakage in the Elliptic features}, causal Mode A + B fusion, and a test of \textbf{retraining as labels arrive}.
     \item \textbf{TangleForensix}: a rule-based UTXO forensics tool with address clustering and an interactive D3.js dashboard.
 \end{enumerate}
@@ -176,7 +176,7 @@ Output: clusters, risk flags and a self-contained \textbf{D3.js dashboard}.
 % -----------------------------------------------------------------------------
 % 8. Protocol
 % -----------------------------------------------------------------------------
-\begin{frame}{Leakage-Free Evaluation Protocol}
+\begin{frame}{Leakage-Tested Evaluation Protocol}
 \begin{columns}[T]
 \column{0.60\textwidth}
 \fig[0.75]{05_split_safeguards.png}
@@ -506,7 +506,7 @@ Uses test-period labels, so never compare with RF-165.
 \begin{itemize}
     \item \textbf{HybridGCN's dual encoder} beats a plain GCN by +0.19 PR-AUC on every seed, with fewer parameters.
     \item The graph branch matters inside HybridGCN: removing it lowers performance (M5).
-    \item A \textbf{reproducible, leakage-free protocol}: same code and seed give bit-identical results.
+    \item A \textbf{reproducible, leakage-tested protocol}: same code and seed give bit-identical results.
     \item Mode B gives explainable, label-free forensics with an interactive dashboard.
     \item Causal Mode A + B fusion: best model without look-ahead columns reaches \textbf{0.723} (M11), about two thirds of the leakage loss recovered.
 \end{itemize}

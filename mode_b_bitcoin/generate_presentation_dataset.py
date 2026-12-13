@@ -7,6 +7,12 @@ All 5 flag types are guaranteed to appear:
   - large_value_examiner
   - first_time_recipient
 Plus normal transactions to fill up to 200 rows.
+
+SYNTHETIC: the addresses are random Base58 strings that fail checksum validation (RB-13).
+Nothing runs on import (RB-17, fixed 2026-12-13); run `python -m app.main mode-b make-demo-data`.
+Deterministic: the pre-fix module drew a 'seen' address from a Python set, so its output depended
+on PYTHONHASHSEED and could not be reproduced; the committed CSVs in data/mode_b/synthetic/ come
+from one such unrecorded run and are kept unchanged. The seen addresses are now kept in insertion order.
 """
 
 import random
@@ -14,7 +20,7 @@ import csv
 import string
 import hashlib
 
-random.seed(42)
+SEED = 42
 
 # ── Address factory ───────────────────────────────────────────────────────────
 BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
@@ -30,8 +36,9 @@ def make_txid():
 
 # ── Pre-generate address pools ────────────────────────────────────────────────
 # "entity" pools — same person owns these (enables wash trading + clustering)
-ENTITIES = [[make_addr() for _ in range(random.randint(3, 8))] for _ in range(30)]
-FRESH    = [make_addr() for _ in range(2000)]   # one-time addresses
+# Filled by build_rows(); module-level so the pattern generators below can use them.
+ENTITIES = []
+FRESH    = []
 
 def fresh():
     return FRESH.pop()
@@ -144,7 +151,7 @@ def gen_first_time_recipient(seen_addrs):
         return gen_normal(), None
 
     sender    = fresh()
-    old_addr  = random.choice(list(seen_addrs))  # already seen → in H
+    old_addr  = random.choice(list(seen_addrs))  # already seen → in H (insertion-ordered dict: deterministic)
     new_addr  = fresh()                           # brand new
     total     = random.randint(500_000, 4_000_000)
     new_val   = random.randint(50_000, total // 3)
@@ -156,69 +163,82 @@ def gen_first_time_recipient(seen_addrs):
 
 
 # ── Build dataset ─────────────────────────────────────────────────────────────
-rows = []
-seen_addrs = set()   # tracks H for first_time_recipient seeding
+def build_rows(seed=SEED):
+    """Returns the 200 synthetic rows (deterministic for a given seed, whatever PYTHONHASHSEED is)."""
+    global ENTITIES, FRESH
+    random.seed(seed)
+    ENTITIES = [[make_addr() for _ in range(random.randint(3, 8))] for _ in range(30)]
+    FRESH    = [make_addr() for _ in range(2000)]   # one-time addresses
 
-def add(r):
-    rows.append(r)
-    for addr in r["input_addresses"].split(";") + r["output_addresses"].split(";"):
-        seen_addrs.add(addr)
+    rows = []
+    seen_addrs = {}      # tracks H for first_time_recipient seeding (dict = ordered set)
 
-# 1. Seed seen_addrs with some normal txs first (Algorithm 3 needs prior history)
-for _ in range(20):
-    add(gen_normal())
+    def add(r):
+        rows.append(r)
+        for addr in r["input_addresses"].split(";") + r["output_addresses"].split(";"):
+            seen_addrs[addr] = None
 
-# 2. Guarantee wash-trading: first sweep entity addrs to merge them in DSU,
-#    then do intra-entity sends.
-wash_entities = [0, 1, 2, 3, 4]
-for ent in wash_entities:
-    add(gen_sweep(ent))          # sweep → merges entity addrs into one cluster
-    add(gen_wash_trading(ent))   # now all outputs are in that cluster → wash trade
-    add(gen_wash_trading(ent))   # second wash trade for the same entity
+    # 1. Seed seen_addrs with some normal txs first (Algorithm 3 needs prior history)
+    for _ in range(20):
+        add(gen_normal())
 
-# 3. More sweeps (different entities)
-for ent in range(5, 15):
-    add(gen_sweep(ent))
+    # 2. Guarantee wash-trading: first sweep entity addrs to merge them in DSU,
+    #    then do intra-entity sends.
+    wash_entities = [0, 1, 2, 3, 4]
+    for ent in wash_entities:
+        add(gen_sweep(ent))          # sweep → merges entity addrs into one cluster
+        add(gen_wash_trading(ent))   # now all outputs are in that cluster → wash trade
+        add(gen_wash_trading(ent))   # second wash trade for the same entity
 
-# 4. Excess input filter
-for _ in range(20):
-    add(gen_excess_input_filter())
+    # 3. More sweeps (different entities)
+    for ent in range(5, 15):
+        add(gen_sweep(ent))
 
-# 5. Large value examiner
-for _ in range(25):
-    add(gen_large_value_examiner())
+    # 4. Excess input filter
+    for _ in range(20):
+        add(gen_excess_input_filter())
 
-# 6. First time recipient (needs seen_addrs to be populated)
-ftr_count = 0
-for _ in range(25):
-    r, new_addr = gen_first_time_recipient(seen_addrs)
-    add(r)
-    if new_addr:
-        ftr_count += 1
+    # 5. Large value examiner
+    for _ in range(25):
+        add(gen_large_value_examiner())
 
-# 7. Fill remaining with normal txs
-while len(rows) < 200:
-    add(gen_normal())
+    # 6. First time recipient (needs seen_addrs to be populated)
+    for _ in range(25):
+        r, _new_addr = gen_first_time_recipient(seen_addrs)
+        add(r)
 
-# Shuffle so patterns aren't in blocks
-random.shuffle(rows)
+    # 7. Fill remaining with normal txs
+    while len(rows) < 200:
+        add(gen_normal())
+
+    # Shuffle so patterns aren't in blocks
+    random.shuffle(rows)
+    return rows
+
 
 # ── Write CSV ─────────────────────────────────────────────────────────────────
-import argparse
-parser = argparse.ArgumentParser(description="Generate synthetic BTC presentation dataset.")
-parser.add_argument("--output", default="outputs/mode_b/btc_presentation.csv", help="Output CSV path")
-args, _ = parser.parse_known_args()
-
-out_path = args.output
-fieldnames = ["transaction_id", "input_addresses", "input_values",
+FIELDNAMES = ["transaction_id", "input_addresses", "input_values",
               "output_addresses", "output_values"]
 
-import os  # Phase 3: output now defaults into outputs/mode_b/, so create the directory
-os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
-with open(out_path, "w", newline="", encoding="utf-8") as f:
-    w = csv.DictWriter(f, fieldnames=fieldnames)
-    w.writeheader()
-    w.writerows(rows)
 
-print(f"Written {len(rows)} transactions -> {out_path}")
+def main(argv=None):
+    import argparse
+    import os
+    parser = argparse.ArgumentParser(description="Generate synthetic BTC presentation dataset.")
+    parser.add_argument("--output", default="outputs/mode_b/btc_presentation.csv", help="Output CSV path")
+    args, _ = parser.parse_known_args(argv)
 
+    rows = build_rows()
+    out_path = args.output
+    os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
+    with open(out_path, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=FIELDNAMES)
+        w.writeheader()
+        w.writerows(rows)
+
+    print(f"Written {len(rows)} transactions -> {out_path}")
+    return out_path
+
+
+if __name__ == "__main__":
+    main()

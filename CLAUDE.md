@@ -13,7 +13,7 @@ One project, two independent modules plus shared infrastructure (layout establis
 - **`shared/`**: only infrastructure used by both modes (seeding, metrics and threshold search, reporting, sparse adjacency, generic GCN/MLP layers, FocalLoss).
 - **`app/main.py`**: the single CLI that selects a mode (dispatch only).
 
-**Research status:** no validated benchmark result exists yet. E1–E6 (`checkpoints/mode_a/historical/`) were trained with test labels, and the Mode B CSVs are synthetic. The Elliptic features themselves contain look-ahead address aggregates (RB-26, Safar et al. 2026): treat M1–M8 numbers as results on the published features, not as leakage-free estimates (M9: without the flagged columns RF test PR-AUC drops 0.79 → 0.60, 0.65 with causal address features; M10: 0.69 with gradient boosting on C51 + 5 address flags + within-timestep neighbour aggregates; M11: 0.72 adding causal, label-derived address taint, the best leakage-screened result; M12: causal forwarding-chain and peel/sweep pattern features add nothing on top, 0.72; M13, a second protocol with rolling refits on labels up to t − 1: 0.76, 0.85 when refitting on every label up to t − 1 (M13b: permuted-label gate passed; gain fades to +0.02–0.03, CI includes 0, at label delays 4–8), late window 0.06 → 0.15/0.40; not a fixed-split result). Open issues: `docs/RESEARCH_BUG_LOG.md`. Discovery audit: `docs/CLAUDE_PROJECT_UNDERSTANDING.md`.
+**Research status:** no validated benchmark result exists yet. E1–E6 (`checkpoints/mode_a/historical/`) were trained with test labels, and the Mode B CSVs are synthetic. The Elliptic features themselves contain look-ahead address aggregates (RB-26, Safar et al. 2026): treat M1–M8 numbers as results on the published features, not as leakage-free estimates (M9: without the flagged columns RF test PR-AUC drops 0.79 → 0.60, 0.65 with causal address features; M10: 0.69 with gradient boosting on C51 + 5 address flags + within-timestep neighbour aggregates; M11: 0.72 adding causal, label-derived address taint, the best leakage-screened result; M12: causal forwarding-chain and peel/sweep pattern features add nothing on top, 0.72; M13, a second protocol with rolling refits on labels up to t − 1: 0.76, 0.85 when refitting on every label up to t − 1 (M13b: permuted-label gate passed; gain fades to +0.02–0.03, CI includes 0, at label delays 4–8), late window 0.06 → 0.15/0.40; not a fixed-split result). Bug log: `docs/RESEARCH_BUG_LOG.md` (no entry Open since 2026-12-13; RB-23 capacity matching partly open, RB-26 permanent); which docs to trust: `docs/README.md`. Discovery audit: `docs/CLAUDE_PROJECT_UNDERSTANDING.md`.
 
 ---
 
@@ -30,7 +30,7 @@ python -m app.main mode-b analyze --input data/mode_b/synthetic/btc_transactions
 python -m app.main mode-b train-npz --npz outputs/mode_b/hybrid_graph.npz             # EXPERIMENTAL
 ```
 
-Legacy commands (`python train_hybrid_gnn.py --elliptic`, `python main.py`, `python elliptic_integration.py`, …) still work through logic-free compatibility shims at the old paths. `mode-a ablate` is broken (RB-16).
+Legacy commands (`python train_hybrid_gnn.py --elliptic`, `python main.py`, `python elliptic_integration.py`, …) still work through logic-free compatibility shims at the old paths. `mode-a ablate` is exploratory (untuned M1 defaults; RB-16 fixed 2026-12-13), not a benchmark.
 
 ---
 
@@ -88,6 +88,6 @@ archive/                         inactive, preserved material (archive/README.md
 
 1. **Module boundaries:** `mode_a_elliptic` and `mode_b_bitcoin` may import `shared` only; `shared` and `app` import neither mode statically; nothing imports `archive/` or the legacy shim paths (`src.*`, root-level modules). Enforced by `tests/test_architecture.py`.
 2. **Outputs:** Mode A writes only under `outputs/mode_a/`, Mode B only under `outputs/mode_b/`. Never write to the frozen `output/` (checked against its SHA-256 manifest by `tests/test_paths.py`).
-3. **Preservation:** never delete or overwrite datasets, checkpoints or historical results; move obsolete material to `archive/` with `git mv` and a justification. Never run `archive/quarantine/cleanup_artifacts.py`, nor `archive/run_full_elliptic_pipeline.py` with its default `--output-dir`.
+3. **Preservation:** never delete or overwrite datasets, checkpoints or historical results; move obsolete material to `archive/` with `git mv` and a justification. Never run `archive/quarantine/cleanup_artifacts.py`. `archive/run_full_elliptic_pipeline.py` is invalid (RB-03/RB-04); it now refuses to write into `output/`, but do not use its results.
 4. **Research bugs** are logged in `docs/RESEARCH_BUG_LOG.md` and fixed only in approved milestones. Never present E1–E6 metrics, Mode B GNN metrics or archived report numbers as results.
 5. **Excluded edits:** the unstaged 178-D bridge in `mode_b_bitcoin/feature_extractor.py` (RB-03) must never be committed; see `archive/patches/`.

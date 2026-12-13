@@ -76,10 +76,37 @@ class TestModeBIsolation(unittest.TestCase):
                 out_json=out_json,
                 out_preds=out_preds,
             )
-            self.assertIn("Mode B Hybrid GCN (X_hybrid)", summary)
+            from mode_b_bitcoin.experimental.train_npz import RESULT_KEY
+            self.assertIn(RESULT_KEY, summary)
+            self.assertIn("NOT illicit-activity detection", summary[RESULT_KEY]["task"])
             self.assertTrue(os.path.exists(out_json))
             self.assertTrue(os.path.exists(out_latex))
             self.assertTrue(os.path.exists(out_preds))
+
+    def test_heuristic_label_sources_are_not_inputs(self):
+        """RB-05: scrambling the 13 forensic columns (flags, cluster sizes, heuristic_risk_score) in
+        x_hybrid / x_forensic must not change any prediction, while the label (risk_scores) is kept."""
+        import json
+        txs = load_transactions_csv(self.btc_csv)
+        ds, results, clusters, H = cluster_and_analyze(txs)
+        detect_wash_trading_pass(txs, ds, results)
+        hybrid_data = extract_hybrid_dataset(txs, results, ds, clusters)
+        preds = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            for variant in ("orig", "scrambled"):
+                hd = dict(hybrid_data)
+                if variant == "scrambled":
+                    rng = np.random.default_rng(0)
+                    xf = rng.permutation(np.asarray(hd["x_forensic"]), axis=0)
+                    hd["x_forensic"] = xf
+                    hd["x_hybrid"] = np.concatenate([np.asarray(hd["x_raw"]), xf], axis=1)
+                npz = os.path.join(tmp, f"{variant}.npz")
+                export_graph_npz(npz, txs, hd)
+                out_preds = os.path.join(tmp, f"{variant}_preds.json")
+                train_from_npz(npz, epochs=3, out_latex=os.path.join(tmp, f"{variant}.tex"),
+                               out_json=os.path.join(tmp, f"{variant}.json"), out_preds=out_preds)
+                preds[variant] = [p["heuristic_label_probability"] for p in json.load(open(out_preds, encoding="utf-8"))]
+        self.assertEqual(preds["orig"], preds["scrambled"])
 
 
 if __name__ == "__main__":

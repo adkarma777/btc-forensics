@@ -3,11 +3,19 @@ mode_b_bitcoin/experimental/train_npz.py
 ----------------------------------------
 EXPERIMENTAL. NOT VALIDATED. Mode B GNN training on the 29-D heuristic graph tensor.
 
-Moved verbatim from train_hybrid_gnn.py (train_from_npz) in migration Phase 2.
-Known, unfixed issue (RB-05): the supervision label is `risk_scores > 0.15`, and
-`risk_scores` is also an input feature (circular); the split is by row index; the model
-is SparseGCN although its results are labelled "Mode B Hybrid GCN". Its metrics
-do not measure illicit-activity detection.
+Moved from train_hybrid_gnn.py (train_from_npz) in migration Phase 2.
+
+What it measures (RB-05, fixed 2026-12-13): Mode B has NO ground-truth labels, so nothing here
+measures illicit-activity detection. The target is the heuristic label `risk_score > 0.15`, and the
+task is HEURISTIC IMITATION: can a SparseGCN reproduce that label from the 16 raw transaction
+features (degrees, values, fees, DAG parents) and the graph?
+
+Before the fix the inputs were all 29 columns, including `heuristic_risk_score` itself and the 12
+flag/cluster columns it is computed from, so the label was a deterministic function of the input
+(circular), and the result was labelled "Mode B Hybrid GCN" although the model is SparseGCN. Now
+the 13 forensic columns are never inputs, the result and prediction fields are named for what they
+are, and the split is documented: rows are split in file order, which is the only time proxy in
+the Bitcoin CSV (the loader numbers rows in order); on a shuffled synthetic CSV it is a random split.
 """
 
 from __future__ import annotations
@@ -30,6 +38,9 @@ from shared.seeding import set_seed
 logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
+N_RAW = 16  # RAW_FEATURE_NAMES in mode_b_bitcoin/hybrid_feature_extractor.py
+RESULT_KEY = "Mode B SparseGCN heuristic imitation (X_raw -> heuristic label)"
+
 
 def train_from_npz(
     npz_path: str,
@@ -39,21 +50,25 @@ def train_from_npz(
     out_json: str = "outputs/mode_b/mode_b_ablation_results.json",
     out_preds: str = "outputs/mode_b/mode_b_predictions.json",
 ) -> Dict[str, Any]:
-    """Trains GNN on raw Bitcoin NPZ artifact (Mode B, completely isolated from Mode A)."""
+    """Heuristic-imitation SparseGCN on a Mode B NPZ (inputs: the 16 raw columns only; target: the
+    heuristic label risk_score > 0.15). Not a detection result (RB-05)."""
     if not os.path.exists(npz_path):
         raise FileNotFoundError(f"NPZ file not found: {npz_path}")
 
     logger.info(f"--- Running Mode B GNN Training on: {npz_path} ---")
     data = np.load(npz_path)
     x_hybrid = data["x_hybrid"].astype(np.float32)
-    x_raw = data["x_raw"].astype(np.float32) if "x_raw" in data else x_hybrid[:, :16]
-    x_forensic = data["x_forensic"].astype(np.float32) if "x_forensic" in data else x_hybrid[:, 16:]
+    x_raw = data["x_raw"].astype(np.float32) if "x_raw" in data else x_hybrid[:, :N_RAW]
+    x_forensic = data["x_forensic"].astype(np.float32) if "x_forensic" in data else x_hybrid[:, N_RAW:]
     edge_index = data["edge_index"].astype(np.int64)
     num_nodes = len(x_hybrid)
+    if x_raw.shape[1] != N_RAW:
+        raise ValueError(f"expected {N_RAW} raw columns, got {x_raw.shape[1]}")
 
-    # In raw BTC mode, heuristic risk scores provide the initial supervisory signal
+    # Target: the heuristic label. Its source columns (the 13 forensic columns) are never inputs.
     risk_scores = data["risk_scores"] if "risk_scores" in data else x_forensic[:, -1]
     labels = (risk_scores > 0.15).astype(np.int64)
+    x_input = x_raw
 
     set_seed(42)
     indices = np.arange(num_nodes)
@@ -69,8 +84,8 @@ def train_from_npz(
     test_mask[val_end:] = True
 
     from sklearn.preprocessing import StandardScaler
-    scaler = StandardScaler().fit(x_hybrid[train_mask])
-    x_scaled = scaler.transform(x_hybrid).astype(np.float32)
+    scaler = StandardScaler().fit(x_input[train_mask])
+    x_scaled = scaler.transform(x_input).astype(np.float32)
 
     norm_adj = build_sparse_normalized_laplacian(edge_index, num_nodes)
     x_tensor = torch.tensor(x_scaled, dtype=torch.float32)
@@ -103,7 +118,10 @@ def train_from_npz(
     metrics = calculate_forensic_metrics(labels[test_mask], test_probs, threshold=opt_thresh)
 
     summary = {
-        "Mode B Hybrid GCN (X_hybrid)": {
+        RESULT_KEY: {
+            "task": "heuristic imitation (target: risk_score > 0.15); NOT illicit-activity detection",
+            "inputs": "16 raw columns (forensic/flag/risk columns excluded)",
+            "split": "file row order 70/15/15 (time proxy for the Bitcoin CSV; random if the CSV is shuffled)",
             "f1_mean": metrics["f1"],
             "f1_std": 0.0,
             "macro_f1_mean": metrics["macro_f1"],
@@ -130,8 +148,8 @@ def train_from_npz(
         {
             "node_idx": i,
             "predicted_class": int(all_probs[i] >= opt_thresh),
-            "illicit_probability": float(all_probs[i]),
-            "mode": "Mode B (Heuristic Supervisory)",
+            "heuristic_label_probability": float(all_probs[i]),
+            "mode": "Mode B heuristic imitation (not detection; RB-05)",
         }
         for i in range(num_nodes)
     ]
@@ -145,12 +163,12 @@ def train_from_npz(
 def main(argv=None) -> Dict[str, Any]:
     """EXPERIMENTAL Mode B CLI (migration Phase 4): the single-mode equivalent of
     `python train_hybrid_gnn.py --npz <file>`. Defaults are the outputs/mode_b/ paths the legacy
-    CLI substitutes when no explicit --latex/--json/--preds is given. Not validated (RB-05)."""
+    CLI substitutes when no explicit --latex/--json/--preds is given. Heuristic imitation, not detection (RB-05)."""
     import argparse
 
     from shared.reporting import print_results_summary
 
-    parser = argparse.ArgumentParser(description="EXPERIMENTAL Mode B: GNN on the 29-D heuristic graph tensor (not validated; RB-05).")
+    parser = argparse.ArgumentParser(description="EXPERIMENTAL Mode B: SparseGCN imitating the heuristic label from the 16 raw columns (not a detection result; RB-05).")
     parser.add_argument("--npz", required=True, help="NPZ produced by the Mode B pipeline (e.g. outputs/mode_b/hybrid_graph.npz)")
     parser.add_argument("--epochs", type=int, default=100, help="Training epochs")
     parser.add_argument("--lr", type=float, default=0.005, help="Learning rate")
